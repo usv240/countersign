@@ -210,6 +210,7 @@ def roles(t: dict, st: dict) -> dict:
     # The draft backstop (R7), started by the paging workflow: the drafts table and nothing else.
     r["backstop"] = role(f"{P}-backstop-role", lam_trust, [
         logs_stmt(f"{P}-backstop"), {"Effect": "Allow", "Action": rw, "Resource": arn_table(TABLES["drafts"])},
+        {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": f"arn:aws:sqs:{REGION}:{ACCOUNT}:{P}-dlq"},
         deny_live, deny_approvals, deny_sender])
     r["pager"] = role(f"{P}-pager-role", lam_trust, [
         # Both pager functions run under this role. Before this line named both, cs-escalated could not write a

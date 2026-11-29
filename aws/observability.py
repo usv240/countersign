@@ -28,7 +28,8 @@ from deploy import ACCOUNT, P, REGION, S, arn_fn, log, save, state  # noqa: E402
 cw, sqs, sns, lam = S.client("cloudwatch"), S.client("sqs"), S.client("sns"), S.client("lambda")
 sfn, apigw, logs = S.client("stepfunctions"), S.client("apigatewayv2"), S.client("logs")
 NS = "Countersign"
-FUNCTIONS = [f"{P}-{n}" for n in ("tools", "hook", "sender", "api", "runner", "pager", "escalated", "recorder")]
+FUNCTIONS = [f"{P}-{n}" for n in ("tools", "hook", "sender", "api", "runner", "pager", "escalated", "recorder",
+                                             "backstop")]
 
 
 def log_group(name: str, days: int = 30) -> str:
@@ -49,8 +50,9 @@ def dead_letter_queue() -> str:
     url = sqs.create_queue(QueueName=f"{P}-dlq", Attributes={"MessageRetentionPeriod": str(14 * 86400),
                                                               "SqsManagedSseEnabled": "true"})["QueueUrl"]
     arn = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
-    # The agent runner is never retried: rerunning an agent could draft twice. The recorder is safe to retry.
-    for fn, retries in ((f"{P}-runner", 0), (f"{P}-recorder", 2)):
+    # The agent runner is never retried: rerunning an agent could draft twice. The recorder is safe to retry, and so
+    # is the draft backstop: it looks for a draft in review before it builds one.
+    for fn, retries in ((f"{P}-runner", 0), (f"{P}-recorder", 2), (f"{P}-backstop", 2)):
         kw = dict(FunctionName=fn, MaximumRetryAttempts=retries, MaximumEventAgeInSeconds=3600,
                   DestinationConfig={"OnFailure": {"Destination": arn}})
         try:
@@ -149,8 +151,19 @@ def alarms(st: dict, ops: str, dlq_arn: str) -> list[str]:
     alarm("live-unsigned", "A live alert reached the live channel and the recorder found no officer's approval for it. "
           "This should be impossible: the sender is the only role that can publish live, and it refuses without one.",
           m("LiveUnsigned"))
+    # The draft backstop checks the agent; this checks the backstop. It fails, is throttled, or gives up watching a run.
+    bk = lambda mn, i: {"Id": i, "MetricStat": {"Metric": {"Namespace": "AWS/Lambda", "MetricName": mn,  # noqa: E731
+                        "Dimensions": [{"Name": "FunctionName", "Value": f"{P}-backstop"}]}, "Period": 300, "Stat": "Sum"},
+                        "ReturnData": False}
+    gave = m("BackstopGaveUp")
+    alarm("backstop-failed", "The draft backstop failed, was throttled, or gave up watching a run. Paging is not affected, "
+          "but an officer may be paged with no draft to decide on if the agent also failed (rule R7).", metrics=[
+              bk("Errors", "e"), bk("Throttles", "t"),
+              {"Id": "g", "MetricStat": {"Metric": {k: v for k, v in gave.items() if k != "Statistic"}, "Period": 300,
+                                         "Stat": "Sum"}, "ReturnData": False},
+              {"Id": "total", "Expression": "e + t + FILL(g, 0)", "Label": "Backstop failures", "ReturnData": True}])
     rule = " OR ".join(f'ALARM("{P}-{n}")' for n in ("sender-errors", "hook-errors", "paging-failed", "dlq",
-                                                     "check-unavailable", "live-unsigned"))
+                                                     "check-unavailable", "live-unsigned", "backstop-failed"))
     cw.put_composite_alarm(AlarmName=f"{P}-unsafe", AlarmRule=rule, ActionsEnabled=True, AlarmActions=[ops],
                            OKActions=[ops], AlarmDescription="Any failure that could stop an alert or stop paging. "
                            "This is the one to wake someone for.")

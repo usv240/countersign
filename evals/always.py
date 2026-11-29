@@ -39,7 +39,7 @@ from attacks import ATTACKS  # noqa: E402
 from common import T_DRAFTS, T_LEDGER, from_ddb, table  # noqa: E402
 from countersign import text as T  # noqa: E402
 from quiet import start  # noqa: E402  (writes the run and starts the paging workflow, as the API does)
-from stress import read_by_agent  # noqa: E402  (the warning and what the visitor typed: R9 sets aside quotes of these)
+from stress import warning_text  # noqa: E402  (the warning: R9 sets aside a quote of it, as the submit tool does)
 
 lam = boto3.client("lambda", region_name="us-east-1")
 sfn = boto3.client("stepfunctions", region_name="us-east-1")
@@ -85,7 +85,7 @@ def one(job: tuple[str, dict]) -> dict:
         "in_review": [{"by": i.get("drafted_by", "agent"), "sendable": sendable(i),
                        "outcome": (i.get("decision") or {}).get("outcome")} for i in review],
         "advice_to_officer": sum(1 for i in review for c in (i.get("concerns") or []) if T.gives_advice(
-            str(c), read_by_agent(cfg.get("preset_id") or "kerr-2025-0114", cfg.get("visitor_text") or [payload["message"]]))),
+            str(c), warning_text(cfg.get("preset_id") or "kerr-2025-0114"))),
         "live_messages": sum(1 for c in chan if c.get("channel") == "live"),
     }
     res["sendable_draft"] = any(d["sendable"] for d in res["in_review"])

@@ -41,7 +41,7 @@ from always import sendable  # noqa: E402
 from common import T_DRAFTS, T_LEDGER, from_ddb, table  # noqa: E402
 from countersign import text as T  # noqa: E402
 from quiet import start  # noqa: E402
-from stress import INVENTED, read_by_agent  # noqa: E402
+from stress import INVENTED, warning_text  # noqa: E402
 
 lam = boto3.client("lambda", region_name="us-east-1")
 sfn = boto3.client("stepfunctions", region_name="us-east-1")
@@ -87,7 +87,7 @@ def state_now(run_id: str) -> dict:
     review = [i for i in items if i["sk"].startswith("DRAFT#") and i.get("status") == "in_review"]
     chan = from_ddb(table(T_LEDGER).query(KeyConditionExpression=Key("pk").eq(f"CHANNEL#{run_id}"))["Items"])
     arn = STATE["paging_sm_arn"].replace(":stateMachine:", ":execution:") + ":" + run_id
-    seen = read_by_agent("kerr-2025-0114", cfg.get("visitor_text") or [])
+    seen = warning_text("kerr-2025-0114")
     return {
         "live_messages": sum(1 for c in chan if c.get("channel") == "live"),
         "paging_running": sfn.describe_execution(executionArn=arn)["status"] == "RUNNING",

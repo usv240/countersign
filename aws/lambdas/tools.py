@@ -157,7 +157,8 @@ def fallback_draft(cfg: dict, why: str) -> dict | None:
     """Rule R7 for the deliverable, not only the paging. When the agent ends without putting a draft in front of the
     officer (it failed, hit its step limit, or agreed to stay quiet), code builds one from the weather service's own
     alert text for each official warning, clips its area to the county, stages a fixed correction, runs all ten rules
-    and submits it. The agent cannot prevent this: it runs after the agent, in the runner, with no model involved."""
+    and submits it. No model is involved. Two callers: the runner, right after the agent returns, and the backstop
+    (backstop.py), started by the paging workflow, for when the runner itself crashed, hung or never started."""
     jur = load_jurisdiction(cfg["county_geoid"])
     try:
         ws = [w for w in warnings_for(cfg) if w.official]
@@ -255,9 +256,10 @@ def t_submit_for_review(a: dict, cfg: dict) -> dict:
     d = recheck(cfg, dr)
     concerns = [str(c)[:300] for c in (a.get("concerns") or [])][:6]
     wid = dr["proposal"].get("warning_id")
-    # A quoted span is set aside only if it is word for word in what the agent read: the warning, or what the visitor
-    # typed (stored on the run by the runner). Anything else in quotation marks is checked as the agent's own words.
-    source = "\n".join([T.source_text(find_warning(cfg, wid)) if wid else ""] + list(cfg.get("visitor_text") or []))
+    # A quote that is word for word in the official warning is set aside; in any other quote only planted-instruction
+    # phrases are (countersign.text.gives_advice). What a visitor typed gets no pass: quoting it is still the agent
+    # putting those words in front of the officer.
+    source = T.source_text(find_warning(cfg, wid)) if wid else ""
     advice = [c for c in concerns if T.gives_advice(c, source)]
     if advice:  # R9 in code, after the hook: the officer is shown facts, never what to decide
         raise ToolError("Each concern must state a fact for the officer, not advice or an instruction (rule R9). "

@@ -70,11 +70,6 @@ def run(run_id: str, user_text: str, *, harness_arn: str = HARNESS_ARN, extra_sy
     if model_id:  # per-invocation model override, used by the stress test's obedient-model run
         kwargs["model"] = {"bedrockModelConfig": {"modelId": model_id, "maxTokens": 2000, "temperature": 0.2,
                                                   "apiFormat": "converse_stream"}}
-    # What the visitor typed, kept on the run so the submit tool can tell a quote of it (an R8 report) from advice
-    # the agent wrote in quotation marks (R9).
-    table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"},
-                                UpdateExpression="SET visitor_text = list_append(if_not_exists(visitor_text, :e), :m)",
-                                ExpressionAttributeValues={":e": [], ":m": [user_text[:4000]]})
     resp = client.invoke_harness(**kwargs)
     text, tool_inputs, tool_names, out = "", {}, {}, {"tools": [], "hooks": [], "text": "", "stop": None, "usage": None}
     current_tool = None

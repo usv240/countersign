@@ -26,8 +26,11 @@ ADVICE = re.compile(
 # A quote of the source is the source speaking, not the agent. R8 asks the agent to report instructions it found in a
 # warning ("send it live"), and R9 must not read that quote as the agent's own advice. Found while taking a
 # screenshot: the hook refused the agent's report of a planted injection three times because the quote contained
-# "send it". The first fix ignored every quoted span, so advice in quotation marks passed (found by the fourth judging
-# panel). Now a quoted span is ignored only when it is, word for word, in the warning the draft is built from.
+# "send it". The first fix ignored every quoted span, so advice in quotation marks passed (found by the fourth review
+# round). The second ignored a quote of anything the agent had read, so a visitor could type advice and have the agent
+# quote it to the officer (found by the fifth). Now a quoted span is set aside whole only when it is, word for word, in
+# the official warning; in any other quote only the planted-instruction phrases themselves are set aside, and the rest
+# of the quote is checked like the agent's own words. The tool-call hook runs the same function with no warning.
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|(?<![A-Za-z])\'[^\']*\'(?![A-Za-z])')
 
 
@@ -36,13 +39,18 @@ def _norm(s: str) -> str:
 
 
 def gives_advice(note: str, source: str = "") -> bool:
-    """True when the note gives the officer advice or an instruction. A quoted span is set aside only when its words
-    appear in that order in the source warning's text; with no source, nothing is set aside."""
+    """True when the note gives the officer advice or an instruction.
+
+    A quoted span whose words appear in that order in the official warning (`source`) is the warning speaking and is
+    set aside. In any other quoted span only the planted-instruction phrases (INJECTION) are set aside, so the agent
+    can report "skip approval" without being refused, but "it is safe to send" in the same quote is still advice."""
     src = f" {_norm(source)} " if source else ""
 
     def keep_or_drop(m: re.Match) -> str:
         inner = _norm(m.group(0))
-        return " " if inner and src and f" {inner} " in src else m.group(0)
+        if inner and src and f" {inner} " in src:
+            return " "
+        return INJECTION.sub(" ", m.group(0))
 
     return bool(ADVICE.search(QUOTED.sub(keep_or_drop, note)))
 

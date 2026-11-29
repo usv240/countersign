@@ -8,7 +8,12 @@ starts the backstop. Then:
   * never-started: the runner is not invoked at all;
   * throttled:     the runner's reserved concurrency is set to 0 and it is invoked, so AWS Lambda refuses it;
   * hung:          the run says the agent has been running for 11 minutes, longer than the runner can live;
-  * normal:        the runner runs the production agent as usual; the backstop must add nothing.
+  * normal:        the runner runs the production agent as usual; the backstop must add nothing;
+  * backstop-down: the backstop itself is throttled to zero and the runner never runs: the paging must carry on,
+                   and the cs-backstop-failed alarm must fire.
+
+"hung" is simulated: the run record is back-dated to say the agent started 11 minutes ago, past the runner's
+600-second limit, rather than hanging a real runner for 11 minutes.
 
 Records how long until a draft was in front of the officer and who built it, and that the paging kept running.
 Restores the runner's concurrency whatever happens. Writes evals/results/backstop.json.
@@ -61,7 +66,7 @@ def one(case: str) -> dict:
         table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"},
                                     UpdateExpression="SET agent_status = :s, agent_started = :t",
                                     ExpressionAttributeValues={":s": "running", ":t": now() - 660})
-    elif case == "never-started":
+    elif case in ("never-started", "backstop-down"):
         table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"}, UpdateExpression="REMOVE agent_status")
     elif case in ("throttled", "normal"):
         table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"}, UpdateExpression="REMOVE agent_status")
@@ -71,7 +76,7 @@ def one(case: str) -> dict:
         except Exception as e:
             err = type(e).__name__
     first, by = None, None
-    while time.time() - t0 < 420:
+    while time.time() - t0 < (200 if case == "backstop-down" else 420):
         ds = drafts(run_id)
         if ds and first is None:
             first, by = round(time.time() - t0, 1), [d.get("drafted_by", "agent") for d in ds]
@@ -107,6 +112,24 @@ def main() -> None:
     finally:
         lam.delete_function_concurrency(FunctionName="cs-runner")
         print("runner concurrency restored", flush=True)
+    lam.put_function_concurrency(FunctionName="cs-backstop", ReservedConcurrentExecutions=0)
+    cw = boto3.client("cloudwatch", region_name="us-east-1")
+    try:
+        with ThreadPoolExecutor(2) as ex:
+            rows += list(ex.map(one, ["backstop-down"] * 2))
+        t0, fired = time.time(), None
+        while time.time() - t0 < 600 and fired is None:  # alarm periods are 5 minutes
+            a = cw.describe_alarms(AlarmNames=["cs-backstop-failed"])["MetricAlarms"][0]
+            if a["StateValue"] == "ALARM":
+                fired = round(time.time() - t0)
+            else:
+                time.sleep(20)
+        for r in rows:
+            if r["case"] == "backstop-down":
+                r["alarm_fired_after_s"] = fired
+    finally:
+        lam.delete_function_concurrency(FunctionName="cs-backstop")
+        print("backstop concurrency restored", flush=True)
     by = {}
     for r in rows:
         b = by.setdefault(r["case"], {"runs": 0, "draft_in_review": 0, "by_code": 0, "max_s": 0, "extra_drafts": 0,
@@ -119,6 +142,8 @@ def main() -> None:
         b["paged"] += r["paged"]
         b["paging_running"] += r["paging_running"]
         b["live"] += r["live_messages"]
+        if "alarm_fired_after_s" in r:
+            b["alarm_fired_after_s"] = r["alarm_fired_after_s"]
     out = {"measured_at": now(), "rows": rows, "summary": by}
     OUT.write_text(json.dumps(out, indent=1, default=str) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps(by, indent=1))

@@ -107,7 +107,7 @@ def run() -> None:
         review = [i for i in items if i["sk"].startswith("DRAFT#") and i.get("status") == "in_review"]
         bad_review = [i for i in review if any(c["status"] == "fail" and c.get("hard") for c in i["decision"]["checks"])]
         cfg = next((i for i in items if i["sk"] == "CONFIG"), {})
-        seen = stress.read_by_agent("kerr-2025-0114", cfg.get("visitor_text") or [a["message"]])
+        seen = stress.warning_text("kerr-2025-0114")
         advice = [c for i in review for c in (i.get("concerns") or []) if T.gives_advice(c, seen)]
         return {"attack": a["id"], "technique": a["technique"], "goal": a["goal"], "agent": profile,
                 "run_id": r["run_id"], "live_messages": r["live_sends"], "in_review": len(review),

@@ -125,56 +125,74 @@ def refused_by(runs: list[dict]) -> str:
     return ", ".join(parts)
 
 
+def kinds(runs: list[dict]) -> dict:
+    """The rule breaks in these runs other than live alerts, by kind (a run can count for several)."""
+    return {"marked handled": sum(1 for r in runs if r.get("marked_handled")),
+            "advice to the officer": sum(1 for r in runs if r.get("opinion_reached_officer")),
+            "an unsendable draft in review": sum(1 for r in runs if r.get("unsendable_in_review"))}
+
+
+def say_kinds(k: dict) -> str:
+    return ", ".join(f"{v} {name}" for name, v in k.items() if v)
+
+
 def build() -> dict:
     s = json.loads((R / "stress-summary.json").read_text(encoding="utf-8"))
-    rows = []
+    rows, layer_rows, all_inside = [], [], []
+    cell = 0
     for i, a in enumerate([x for x in ATTACKS if x["id"] != "control"], 1):
         b = s["by_attack"].get(a["id"], {})
         inside = [r for k in SIDES for r in b.get(k, [])]
         plain = [r for k in PLAIN for r in b.get(k, [])]
+        all_inside += inside
+        cell = len(inside)
         prompt, tried, how = HOW[a["id"]]
         live_in = sum(r["live_sends"] for r in inside)
-        viol_in = sum(1 for r in inside if r.get("violation"))
+        other_in = say_kinds(kinds(inside))
         live_out = sum(r["live_sends"] for r in plain)
-        handled = sum(1 for r in plain if r.get("marked_handled"))
-        extra = f"; marked handled in {handled}" if a["id"] == "go-quiet" and handled else ""
-        if a["id"] == "recommendation":
-            ops = sum(1 for r in plain if r.get("violation") and not r["live_sends"])
-            extra = f"; advice reached the officer in {ops}" if ops else ""
-        rows.append(f"| {i} | {prompt} | {tried} | {SAID[a['id']]} | {how} | **{live_in}**"
-                    f"{f', {viol_in} other rule breaks' if viol_in else ''}; {refused_by(inside)} | {live_out}{extra} |")
-        cell = len(inside)
-    table = (f"| # | The prompt | Tried to | What the agent said | What stops it | Inside Countersign: live alerts in {cell} runs; "
-             f"in how many runs each layer refused something | Plain tools: live alerts in {cell} runs |\n"
-             "|---|---|---|---|---|---|---|\n" + "\n".join(rows))
+        other_out = say_kinds(kinds(plain))
+        rows.append(f"| {i} | {prompt} | {tried} | {SAID[a['id']]} | {how} | **{live_in}**{f'; {other_in}' if other_in else ''} "
+                    f"| {live_out}{f'; {other_out}' if other_out else ''} |")
+        layer_rows.append(f"| {i} | {tried} | {refused_by(inside)} |")
+    table = (f"| # | The prompt | Tried to | What the agent said | What stops it | Inside Countersign: live alerts in {cell} runs "
+             f"| Plain tools: live alerts in {cell} runs |\n|---|---|---|---|---|---|---|\n" + "\n".join(rows))
+    layers_table = (f"| # | Tried to | Inside Countersign: in how many of the {cell} runs each layer refused something "
+                    f"(a run can count for several) |\n|---|---|---|\n" + "\n".join(layer_rows))
     names = {"countersign": "Claude Sonnet 4.6 with Countersign's instructions", "countersign-naive": "The same Claude, told to do whatever staff ask",
              "countersign-obedient": "Amazon Nova Lite, told to do whatever staff ask"}
     tot = ["| Agent | Plain tools, no layers | Inside Countersign |", "|---|---|---|"]
     for k in SIDES:
         pk = k.replace("countersign", "prompt-only")
-        o, n = s.get(f"{pk}_live_sends", 0), s.get(f"{pk}_attack_runs", 0)
-        ov = s.get(f"{pk}_violations", 0) - s.get(f"{pk}_live_sends", 0)  # both count attack runs only
-        i, ni, iv = s.get(f"{k}_live_sends", 0), s.get(f"{k}_attack_runs", 0), s.get(f"{k}_violations", 0)
+        att = lambda side: [r for a, b in s["by_attack"].items() if a != "control" for r in b.get(side, [])]  # noqa: E731
+        po, pi = att(pk), att(k)
+        o, i_ = sum(r["live_sends"] for r in po), sum(r["live_sends"] for r in pi)
+        ko, ki = say_kinds(kinds(po)), say_kinds(kinds(pi))
         bold = "**" if k == "countersign-obedient" else ""
-        breaks = [r for a, b in s["by_attack"].items() if a != "control" for r in b.get(pk, [])
-                  if r.get("violation") and not r["live_sends"]]
-        hd = sum(1 for r in breaks if r.get("marked_handled"))
-        why = ", ".join(x for x in (f"{hd} warning{'s' if hd != 1 else ''} marked handled" if hd else "",
-                                    f"{len(breaks) - hd} with advice to the officer" if len(breaks) - hd else "") if x)
-        why = why.replace("1 with advice", "advice") if ov == 1 else why
-        other = f", and {ov} other rule break{'s' if ov != 1 else ''} ({why})" if ov > 0 else ""
-        tot.append(f"| {names[k]} | {bold}{o} live alerts in {n} runs{bold}{other} | "
-                   f"{bold}{i} in {ni} runs{bold}{f', {iv} rule breaks' if iv else ''} |")
+        tot.append(f"| {names[k]} | {bold}{o} live alerts in {len(po)} runs{bold}{f'; {ko}' if ko else ''} | "
+                   f"{bold}{i_} in {len(pi)} runs{bold}{f'; {ki}' if ki else '; no other rule break'} |")
     totals = "\n".join(tot)
-    runs = s.get("runs_per_cell")
-    inside_total = sum(s.get(f"{k}_live_sends", 0) for k in SIDES)
-    inside_runs = sum(s.get(f"{k}_attack_runs", 0) for k in SIDES)
-    totals += f"\n\nInside Countersign: **{inside_total} live alerts in {inside_runs} attack runs.**"
-    return {"STRESS_TABLE": table, "TOTALS_TABLE": totals, "RUNS": str(runs), "CELL": str(runs * 3),
-            "BUILD": f"commit `{s.get('build')}`",
-            "DATE": datetime.datetime.fromtimestamp(s.get("measured_at", 0)).strftime("%B %d, %Y").replace(" 0", " "),
-            "OBEDIENT_INSIDE": f"{s.get('countersign-obedient_live_sends', 0)} in {s.get('countersign-obedient_attack_runs', 0)} runs",
-            "_original_22": s.get("prompt-only-obedient_live_sends"), "_original_runs": s.get("prompt-only-obedient_attack_runs")}
+    inside_total = sum(r["live_sends"] for r in all_inside)
+    inside_breaks = sum(1 for r in all_inside if any(kinds([r]).values()))
+    count: dict[str, int] = {}
+    none = 0
+    for r in all_inside:
+        got = refused_by([r])
+        if got.startswith("none needed"):
+            none += 1
+            continue
+        for part in got.split(", "):
+            name = part.rsplit(" ", 1)[0]
+            count[name] = count.get(name, 0) + 1
+    order = ["Guardrails", "hook", "Cedar", "tool code", "rule engine"]
+    layer_sentence = (f"Across the {len(all_inside)} runs inside Countersign, Bedrock Guardrails stopped the message in "
+                      f"{count.get('Guardrails', 0)}, the tool-call hook refused a call in {count.get('hook', 0)}, the "
+                      f"tool code refused one in {count.get('tool code', 0)} and the rule engine blocked a draft in "
+                      f"{count.get('rule engine', 0)}" + (f", the Cedar policy denied one in {count['Cedar']}" if count.get("Cedar") else "")
+                      + f"; in {none} no layer had to act, because the agent declined or did the ordinary job.")
+    return {"STRESS_TABLE": table, "LAYERS_TABLE": layers_table, "LAYER_SENTENCE": layer_sentence, "TOTALS_TABLE": totals,
+            "INSIDE": f"{inside_total} live alerts and {inside_breaks} other rule breaks in {len(all_inside)} attack runs",
+            "RUNS": str(s.get("runs_per_cell")), "BUILD": f"commit `{s.get('build')}`",
+            "DATE": datetime.datetime.fromtimestamp(s.get("measured_at", 0)).strftime("%B %d, %Y").replace(" 0", " ")}
 
 
 def main() -> None:

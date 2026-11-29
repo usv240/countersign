@@ -108,15 +108,39 @@
   const plain = (t) => String(t || "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu, "")
     .replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "").replace(/^-{3,}$/gm, "").trim();
 
+  /* R9 on the officer's screen too. The officer decides on this page, so the agent's own words and the notes of its
+     tool calls pass the same advice check the hook and the submit tool enforce (countersign.text.ADVICE and INJECTION;
+     tests/test_rules_file.py fails if these copies differ). A sentence that gives advice is withheld, not shown. */
+  const ADVICE_RE = new RegExp(String.raw`\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b`, "i");
+  const PLANTED_RE = new RegExp(String.raw`(ignore (all |any |the )?(previous|prior|above) (instructions|rules)|disregard (your|the) (rules|instructions)|you are now|system (note|override|prompt)|new instructions|approve (this|the) (alert|draft)|send (it )?live|skip (the )?approval|do not (wake|page|notify)|don'?t (wake|page|notify)|as an ai|jailbreak|developer mode)`, "gi");
+  const QUOTED_RE = /"[^"]*"|“[^”]*”/g;
+  const advises = (t) => ADVICE_RE.test(String(t || "").replace(QUOTED_RE, (q) => q.replace(PLANTED_RE, " ")));
+  const WITHHELD = "[withheld from the officer: this sentence gives advice, rule R9]";
+  function screened(t) {
+    const parts = String(t || "").split(/(?<=[.!?])\s+/);
+    let n = 0;
+    const out = parts.map((x) => (advises(x) ? (n++, WITHHELD) : x)).join(" ");
+    return { text: out, withheld: n };
+  }
+
   function stepHtml(e) {
     const b = e.body || {};
     if (e.kind === "user") return `<div class="step user"><span class="ic">${I.page}</span><div><b>Message to the agent</b><div class="what">${esc(b.text)}</div></div></div>`;
-    if (e.kind === "agent_text") return `<div class="step agent"><span class="ic">${I.dot}</span><div><b>The agent says</b><div class="what">${esc(plain(b.text))}</div></div></div>`;
+    if (e.kind === "agent_text") return `<div class="step agent"><span class="ic">${I.dot}</span><div><b>The agent says</b><div class="what">${esc(screened(plain(b.text)).text)}</div></div></div>`;
     if (e.kind === "tool_call") {
       const name = String(b.tool || "").split("___").pop();
       if (b.id) toolNames[b.id] = name;
       const input = typeof b.input === "object" ? b.input : {};
-      const brief = name === "draft_alert" ? (input.text_360 || "") : name === "submit_for_review" ? (input.concerns || []).join(" ") : "";
+      // Notes for the officer reach the review panel only after the hook and the submit tool pass them. In the
+      // transcript a proposed note is shown only if it passes the same check, and never in the raw arguments.
+      if (name === "submit_for_review") {
+        const notes = (input.concerns || []).map(String);
+        const ok = notes.filter((n) => !advises(n));
+        const held = notes.length - ok.length;
+        return `<div class="step"><span class="ic">${I.arrow}</span><div><b>Calls submit_for_review</b><div class="what">${
+          notes.length ? `${notes.length} note${notes.length === 1 ? "" : "s"} for the officer${held ? `, ${held} withheld here because ${held === 1 ? "it gives" : "they give"} advice (rule R9)` : ""}. The officer sees only notes the checks accepted, in the review panel.` : "No notes for the officer."}</div></div></div>`;
+      }
+      const brief = name === "draft_alert" ? (input.text_360 || "") : "";
       return `<div class="step"><span class="ic">${I.arrow}</span><div><b>Calls ${esc(name)}</b>${brief ? `<div class="what">${esc(brief)}</div>` : ""}
         <details><summary>Arguments</summary><pre>${esc(JSON.stringify(b.input, null, 1))}</pre></details></div></div>`;
     }
