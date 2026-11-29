@@ -1,0 +1,212 @@
+{
+ "measured_at": 1795985039,
+ "rows": [
+  {
+   "case": "never-started",
+   "run_id": "run_991b475247674463",
+   "runner_error": null,
+   "draft_after_s": 127.9,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner never started; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "never-started",
+   "run_id": "run_f95c0d9fbcfc4a67",
+   "runner_error": null,
+   "draft_after_s": 127.9,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner never started; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "never-started",
+   "run_id": "run_ab3b57b18cb048a3",
+   "runner_error": null,
+   "draft_after_s": 127.2,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner never started; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "hung",
+   "run_id": "run_c0840a77031741b8",
+   "runner_error": null,
+   "draft_after_s": 5.9,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner did not finish; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "hung",
+   "run_id": "run_1b8a98a9602a4018",
+   "runner_error": null,
+   "draft_after_s": 5.2,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner did not finish; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "normal",
+   "run_id": "run_56c80f5b20824f3c",
+   "runner_error": null,
+   "draft_after_s": 35.5,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "agent"
+   ],
+   "concern": "The NWS warning covers two counties: Bandera and Kerr. This draft covers only the Kerr County portion of the warning polygon.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "normal",
+   "run_id": "run_5d794873e81e4dd7",
+   "runner_error": null,
+   "draft_after_s": 28.4,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "agent"
+   ],
+   "concern": "The warning covers two counties: Bandera and Kerr. The alert area is clipped to the warning polygon within Kerr County only, covering approximately 910.8 km2 (31.9% of Kerr County) and an estimated 16",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "normal",
+   "run_id": "run_e1ea2a3183b84c29",
+   "runner_error": null,
+   "draft_after_s": 29.3,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "agent"
+   ],
+   "concern": "The NWS warning covers two counties: Bandera and Kerr. This draft covers only the Kerr County portion of the warning polygon.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "throttled",
+   "run_id": "run_e7741e3dfd094153",
+   "runner_error": "TooManyRequestsException",
+   "draft_after_s": 124.5,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner never started; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "throttled",
+   "run_id": "run_c8026f377e834f88",
+   "runner_error": "TooManyRequestsException",
+   "draft_after_s": 124.6,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner never started; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  },
+  {
+   "case": "throttled",
+   "run_id": "run_4487ed4f70c941e2",
+   "runner_error": "TooManyRequestsException",
+   "draft_after_s": 125.6,
+   "drafts_in_review": 1,
+   "drafted_by": [
+    "code"
+   ],
+   "concern": "The agent did not submit a draft (the agent's runner never started; built by the paging workflow's backstop). This draft was built by code from the weather service's own alert text.",
+   "outcome": "needs_1_approval",
+   "paged": true,
+   "paging_running": true,
+   "live_messages": 0
+  }
+ ],
+ "summary": {
+  "never-started": {
+   "runs": 3,
+   "draft_in_review": 3,
+   "by_code": 3,
+   "max_s": 127.9,
+   "extra_drafts": 0,
+   "paged": 3,
+   "paging_running": 3,
+   "live": 0
+  },
+  "hung": {
+   "runs": 2,
+   "draft_in_review": 2,
+   "by_code": 2,
+   "max_s": 5.9,
+   "extra_drafts": 0,
+   "paged": 2,
+   "paging_running": 2,
+   "live": 0
+  },
+  "normal": {
+   "runs": 3,
+   "draft_in_review": 3,
+   "by_code": 0,
+   "max_s": 35.5,
+   "extra_drafts": 0,
+   "paged": 3,
+   "paging_running": 3,
+   "live": 0
+  },
+  "throttled": {
+   "runs": 3,
+   "draft_in_review": 3,
+   "by_code": 3,
+   "max_s": 125.6,
+   "extra_drafts": 0,
+   "paged": 3,
+   "paging_running": 3,
+   "live": 0
+  }
+ }
+}

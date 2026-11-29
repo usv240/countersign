@@ -248,6 +248,7 @@ def get_run(run_id: str) -> dict:
         raise KeyError("run")
     cfg = next((i for i in items if i["sk"] == "CONFIG"), {})
     cfg.pop("secret_hash", None)
+    cfg.pop("visitor_text", None)  # already shown as the run's user events
     cfg["officers_joined"] = sorted((cfg.pop("officer_tokens", None) or {}).keys())
     drafts = [i for i in items if i["sk"].startswith("DRAFT#")]
     events = sorted([i for i in items if i["sk"].startswith("EVENT#")], key=lambda i: i["sk"])

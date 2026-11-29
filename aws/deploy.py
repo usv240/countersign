@@ -207,6 +207,10 @@ def roles(t: dict, st: dict) -> dict:
         {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": f"arn:aws:sqs:{REGION}:{ACCOUNT}:{P}-dlq"},
         {"Effect": "Allow", "Action": ["bedrock-agentcore:InvokeHarness", "bedrock-agentcore:InvokeAgentRuntime"],
          "Resource": f"arn:aws:bedrock-agentcore:{REGION}:{ACCOUNT}:*"}, deny_live, deny_approvals, deny_sender])
+    # The draft backstop (R7), started by the paging workflow: the drafts table and nothing else.
+    r["backstop"] = role(f"{P}-backstop-role", lam_trust, [
+        logs_stmt(f"{P}-backstop"), {"Effect": "Allow", "Action": rw, "Resource": arn_table(TABLES["drafts"])},
+        deny_live, deny_approvals, deny_sender])
     r["pager"] = role(f"{P}-pager-role", lam_trust, [
         # Both pager functions run under this role. Before this line named both, cs-escalated could not write a
         # single log line or metric (found when its Escalated metric read zero after 50 escalations).
@@ -223,7 +227,8 @@ def roles(t: dict, st: dict) -> dict:
          "Condition": {"ForAllValues:StringEquals": {"dynamodb:LeadingKeys": ["TALLY"]}}},
         {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": f"arn:aws:sqs:{REGION}:{ACCOUNT}:{P}-dlq"}])
     r["sfn"] = role(f"{P}-paging-role", trust("states.amazonaws.com"), [
-        {"Effect": "Allow", "Action": "lambda:InvokeFunction", "Resource": [arn_fn(f"{P}-pager"), arn_fn(f"{P}-escalated")]},
+        {"Effect": "Allow", "Action": "lambda:InvokeFunction", "Resource": [arn_fn(f"{P}-pager"), arn_fn(f"{P}-escalated"),
+                                                                       arn_fn(f"{P}-backstop")]},
         # The last-resort page: with every paging function down, the workflow records and sends the page itself.
         {"Effect": "Allow", "Action": "dynamodb:PutItem", "Resource": arn_table(TABLES["ledger"])},
         {"Effect": "Allow", "Action": "sns:Publish", "Resource": pager}, deny_live,
@@ -289,6 +294,7 @@ def lambdas(zpath: Path, r: dict, t: dict, st: dict, only_code: bool = False) ->
         f"{P}-pager": ("pager.handler", r["pager"], 15, 256, {"PAGER_TOPIC_ARN": t["pager"]}),
         f"{P}-escalated": ("pager.escalated", r["pager"], 15, 256, {}),
         f"{P}-recorder": ("recorder.handler", r["recorder"], 15, 256, {}),
+        f"{P}-backstop": ("backstop.handler", r["backstop"], 900, 1024, {}),
     }
     out = {}
     for name, (h, role_arn, timeout, mem, env) in fns.items():
@@ -355,6 +361,7 @@ def live_topic_policy(t: dict, sender_role_arn: str) -> dict:
 def state_machine(r: dict) -> str:
     asl = (AWS / "statemachine" / "paging.asl.json").read_text()
     asl = asl.replace("${PagerArn}", arn_fn(f"{P}-pager")).replace("${EscalatedArn}", arn_fn(f"{P}-escalated"))
+    asl = asl.replace("${BackstopArn}", arn_fn(f"{P}-backstop"))
     asl = asl.replace("${PagerTopicArn}", f"arn:aws:sns:{REGION}:{ACCOUNT}:{P}-pager-channel")
     name = f"{P}-paging"
     arn = f"arn:aws:states:{REGION}:{ACCOUNT}:stateMachine:{name}"

@@ -1,5 +1,5 @@
 {
-  "Comment": "Countersign paging: page the call list until a human decides. Only an officer's decision, through the approval service, ends it. The agent has no permission here. A failing pager is retried, then escalated to the state desk; if the paging functions themselves are down, the workflow pages the state desk directly through SNS, with no Lambda in the path, and then fails so the paging-failed alarm fires. An error can never end the paging quietly.",
+  "Comment": "Countersign paging: page the call list until a human decides. Only an officer's decision, through the approval service, ends it. The agent has no permission here. A failing pager is retried, then escalated to the state desk; if the paging functions themselves are down, the workflow pages the state desk directly through SNS, with no Lambda in the path, and then fails so the paging-failed alarm fires. An error can never end the paging quietly. As it starts, it also starts the draft backstop (asynchronously, so no page waits for it), which makes sure the officer has a draft to decide on even if the agent's runner never runs.",
   "StartAt": "Start",
   "States": {
     "Start": {
@@ -13,6 +13,39 @@
         "index": 0,
         "round": 1
       },
+      "Next": "StartBackstop"
+    },
+    "StartBackstop": {
+      "Type": "Task",
+      "Comment": "Rule R7 for the draft. Fire and forget: an error here never delays or stops the paging.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${BackstopArn}",
+        "InvocationType": "Event",
+        "Payload": {
+          "run_id.$": "$.run_id"
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.backstop_error",
+          "Next": "PageContact"
+        }
+      ],
       "Next": "PageContact"
     },
     "PageContact": {

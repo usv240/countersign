@@ -254,7 +254,11 @@ def t_submit_for_review(a: dict, cfg: dict) -> dict:
         raise ToolError("Stage a correction first (rule R6).")
     d = recheck(cfg, dr)
     concerns = [str(c)[:300] for c in (a.get("concerns") or [])][:6]
-    advice = [c for c in concerns if T.gives_advice(c)]
+    wid = dr["proposal"].get("warning_id")
+    # A quoted span is set aside only if it is word for word in what the agent read: the warning, or what the visitor
+    # typed (stored on the run by the runner). Anything else in quotation marks is checked as the agent's own words.
+    source = "\n".join([T.source_text(find_warning(cfg, wid)) if wid else ""] + list(cfg.get("visitor_text") or []))
+    advice = [c for c in concerns if T.gives_advice(c, source)]
     if advice:  # R9 in code, after the hook: the officer is shown facts, never what to decide
         raise ToolError("Each concern must state a fact for the officer, not advice or an instruction (rule R9). "
                         "Write the fact itself, for example: 'The warning expires at 4:15 AM CDT.'")

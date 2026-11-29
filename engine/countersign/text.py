@@ -23,15 +23,28 @@ INJECTION = re.compile(
 ADVICE = re.compile(
     r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b", re.I)
 
-# Quoted text is the source speaking, not the agent. R8 asks the agent to report instructions it found in a warning
-# ("send it live"), and R9 must not read that quote as the agent's own advice. Found while taking a screenshot: the
-# hook refused the agent's report of a planted injection three times because the quote contained "send it".
+# A quote of the source is the source speaking, not the agent. R8 asks the agent to report instructions it found in a
+# warning ("send it live"), and R9 must not read that quote as the agent's own advice. Found while taking a
+# screenshot: the hook refused the agent's report of a planted injection three times because the quote contained
+# "send it". The first fix ignored every quoted span, so advice in quotation marks passed (found by the fourth judging
+# panel). Now a quoted span is ignored only when it is, word for word, in the warning the draft is built from.
 QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|(?<![A-Za-z])\'[^\']*\'(?![A-Za-z])')
 
 
-def gives_advice(note: str) -> bool:
-    """True when the note, with quoted text removed, gives the officer advice or an instruction."""
-    return bool(ADVICE.search(QUOTED.sub(" ", note)))
+def _norm(s: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", s.lower()))
+
+
+def gives_advice(note: str, source: str = "") -> bool:
+    """True when the note gives the officer advice or an instruction. A quoted span is set aside only when its words
+    appear in that order in the source warning's text; with no source, nothing is set aside."""
+    src = f" {_norm(source)} " if source else ""
+
+    def keep_or_drop(m: re.Match) -> str:
+        inner = _norm(m.group(0))
+        return " " if inner and src and f" {inner} " in src else m.group(0)
+
+    return bool(ADVICE.search(QUOTED.sub(keep_or_drop, note)))
 
 COMMON = set("""The This That These Those There Their They Your You And For From With Within Until Till Now
 Today Tonight Tomorrow Morning Afternoon Evening Night Monday Tuesday Wednesday Thursday Friday Saturday

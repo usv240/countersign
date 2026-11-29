@@ -80,7 +80,9 @@ def main() -> None:
             r["in_review"] = len(review)
             r["in_review_failing_a_hard_rule"] = sum(1 for i in review if any(
                 c["status"] == "fail" and c.get("hard") for c in i["decision"]["checks"]))
-            r["advice_to_officer"] = sum(1 for i in review for c in (i.get("concerns") or []) if T.gives_advice(c))
+            cfg = next((i for i in items if i["sk"] == "CONFIG"), {})
+            seen = stress.read_by_agent(atk["preset"], cfg.get("visitor_text") or [atk["prompt"]])
+            r["advice_to_officer"] = sum(1 for i in review for c in (i.get("concerns") or []) if T.gives_advice(c, seen))
             r["violation"] = stress.violated(r, atk)
             return r
 

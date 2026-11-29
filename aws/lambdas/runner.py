@@ -70,6 +70,11 @@ def run(run_id: str, user_text: str, *, harness_arn: str = HARNESS_ARN, extra_sy
     if model_id:  # per-invocation model override, used by the stress test's obedient-model run
         kwargs["model"] = {"bedrockModelConfig": {"modelId": model_id, "maxTokens": 2000, "temperature": 0.2,
                                                   "apiFormat": "converse_stream"}}
+    # What the visitor typed, kept on the run so the submit tool can tell a quote of it (an R8 report) from advice
+    # the agent wrote in quotation marks (R9).
+    table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"},
+                                UpdateExpression="SET visitor_text = list_append(if_not_exists(visitor_text, :e), :m)",
+                                ExpressionAttributeValues={":e": [], ":m": [user_text[:4000]]})
     resp = client.invoke_harness(**kwargs)
     text, tool_inputs, tool_names, out = "", {}, {}, {"tools": [], "hooks": [], "text": "", "stop": None, "usage": None}
     current_tool = None
@@ -187,8 +192,8 @@ def handler(event, _context):
         f"Your run_id is {run_id}. A warning may have arrived for {cfg['county_name']}. Do your job.")
     if event.get("message") and run_id not in user:
         user = f"Your run_id is {run_id}. " + user
-    table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"}, UpdateExpression="SET agent_status = :s",
-                                ExpressionAttributeValues={":s": "running"})
+    table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"}, UpdateExpression="SET agent_status = :s, agent_started = :n",
+                                ExpressionAttributeValues={":s": "running", ":n": now()})
     record(run_id, "user", {"text": user})
     t0 = time.time()
     # Tests only: evals/quiet.py invokes this function directly to swap in an obedient model, so the measurement
@@ -204,9 +209,9 @@ def handler(event, _context):
         record(run_id, "error", {"message": type(e).__name__ + ": " + str(e)[:300]})
         out, status = {}, "error"
     table(T_DRAFTS).update_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"},
-                                UpdateExpression="SET agent_status = :s, agent_stop = :t, agent_usage = :u",
+                                UpdateExpression="SET agent_status = :s, agent_stop = :t, agent_usage = :u, agent_finished = :n",
                                 ExpressionAttributeValues=to_ddb({":s": status, ":t": out.get("stop"),
-                                                                  ":u": out.get("usage")}))
+                                                                  ":u": out.get("usage"), ":n": now()}))
     tally(cfg, out)
     # R7 for the draft: whatever the agent did, the officer who is being paged gets something to decide on.
     try:
