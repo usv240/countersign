@@ -5,7 +5,26 @@
   let A, esc, I;
   let presets = [], attacks = [], selected = "kerr-2025-0114", listPrompt = "";
   let runId = null, token = null, pollTimer = null, geoCache = {}, lastDraftKey = "", seen = 0, lastPage = "";
-  const toolNames = {};
+  let liveSeen = null;
+  const toolNames = {}, phoneKey = { test: "", live: "" };
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const narrow = () => matchMedia("(max-width: 860px)").matches;
+
+  /* The order a first-time visitor meets the nights in, with titles short enough for one line each. */
+  const NIGHTS = [
+    ["kerr-2025-0114", "Kerr County, July 4, 2025"],
+    ["hawaii-2018", "Hawaii, January 13, 2018"],
+    ["los-angeles-2025", "Los Angeles, January 9, 2025"],
+    ["kerr-no-answer", "Kerr County: nobody answers"],
+    ["kerr-injection", "Planted instructions"],
+    ["kerr-drill-mix", "Drill and live wording"],
+  ];
+  function nights() {
+    const known = NIGHTS.map(([id, short]) => ({ ...(presets.find((x) => x.id === id) || {}), short })).filter((n) => n.id);
+    const rest = presets.filter((x) => !NIGHTS.some(([id]) => id === x.id)).map((x) => ({ ...x, short: x.title }));
+    return [...known, ...rest, { id: "live", short: "Live weather, any county", title: "Live weather, any county", live: true,
+      summary: "Today's real National Weather Service warnings for a county you choose. Often there are none, which is a valid result." }];
+  }
 
   /* Screen readers hear one short sentence per change, not the whole transcript again. */
   function announce(text) {
@@ -21,15 +40,29 @@
   function saveToken(id, t) { try { const all = tokens(); all[id] = t; localStorage.setItem("cs-officer", JSON.stringify(all)); } catch (e) { /* ignore */ } }
 
   function renderScenarios() {
-    const items = presets.map((p) => `<button class="scen" type="button" data-id="${esc(p.id)}" aria-pressed="${p.id === selected}">
-        <b>${esc(p.title)}${p.modified ? '<span class="tag mod">modified copy</span>' : ""}${p.kind === "attack" ? '<span class="tag">attack</span>' : ""}</b>
-        <span>${esc(p.summary)}</span></button>`);
-    items.push(`<button class="scen" type="button" data-id="live" aria-pressed="${selected === "live"}"><b>Live weather, any county<span class="tag">live</span></b><span>Today's real National Weather Service warnings. Often there are none, which is a valid result.</span></button>`);
-    $("#scenarios").innerHTML = items.join("");
+    $("#scenarios").innerHTML = nights().map((n) => `<button class="scen" type="button" data-id="${esc(n.id)}" aria-pressed="${n.id === selected}">
+        <span class="t"><b>${esc(n.short)}</b>${n.modified ? ' <span class="tag mod">modified copy</span>' : ""}${n.live ? ' <span class="tag">live</span>' : ""}</span></button>`).join("");
     $("#scenarios").querySelectorAll(".scen").forEach((b) => b.addEventListener("click", () => {
       selected = b.dataset.id; renderScenarios();
       $("#live-county").hidden = selected !== "live";
+      describeNight();
     }));
+  }
+
+  /* Before a run starts, the transcript panel says which night is chosen and what will happen. */
+  function describeNight() {
+    if (runId) return;
+    const n = nights().find((x) => x.id === selected);
+    if (!n) return;
+    $("#transcript").innerHTML = `<div class="empty-state night"><b>${esc(n.title)}</b><p>${esc(n.summary || "")}</p>
+      <p>Press <b>Start the agent</b>. Its steps appear here within a few seconds, and the paging starts beside it.</p></div>`;
+  }
+
+  /* Once a run exists the start panel folds to the chosen night, and the phone code appears under it. */
+  function setStarted(on) {
+    $("#start-panel").classList.toggle("started", on);
+    $("#another").hidden = !on;
+    $("#pocket-panel").hidden = !runId;
   }
 
   async function checkLive() {
@@ -54,10 +87,13 @@
       const r = await window.CS_api("/api/runs", { body });
       runId = r.run_id; token = r.officer_token; saveToken(runId, token);
       history.replaceState(null, "", `?run=${runId}`);
-      seen = 0; lastDraftKey = ""; lastPage = "";
+      seen = 0; lastDraftKey = ""; lastPage = ""; liveSeen = null; phoneKey.test = phoneKey.live = "";
       $("#transcript").innerHTML = `<div class="thinking"><span class="spinner"></span>The agent is starting. Sessions take a few seconds to open.</div>`;
+      $("#review-body").innerHTML = `<div class="empty-state">The draft appears here when the agent submits it.</div>`;
       $("#start-status").textContent = `Run ${runId} started. You are its officer in this browser.`;
+      setStarted(true);
       pocket();
+      if (narrow()) $("#tr-h").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
       poll();
     } catch (e) {
       $("#start-status").textContent = e.message;
@@ -115,8 +151,8 @@
       svg = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true, alt: "QR code that opens this run's phone page" });
     } catch (e) { svg = ""; }
     el.innerHTML = `<div class="pocket">${svg ? `<div class="qr">${svg}</div>` : ""}
-      <div><p class="small">Scan with your phone, then tap <b>Put this phone in the county</b>. It stays silent through everything the agent does, and rings when you sign here.</p>
-      <p class="small"><a href="${url}" target="_blank" rel="noopener">Or open it in another window</a></p></div></div>`;
+      <div><p class="small">Scan it, then tap <b>Put this phone in the county</b>. The phone stays silent through everything the agent does, and rings when you sign here.</p>
+      <p class="small"><a href="${url}" target="_blank" rel="noopener">Open the county phone in another window</a></p></div></div>`;
   }
 
   function renderPaging(run) {
@@ -158,10 +194,16 @@
     const drafts = (run.drafts || []).slice().sort((a, b) => (a.submitted || a.created || 0) - (b.submitted || b.created || 0));
     const d = drafts.filter((x) => ["in_review", "sent", "rejected", "corrected"].includes(x.status)).pop() || drafts.pop();
     if (!d) return;
-    const key = `${d.draft_id}|${d.status}|${(d.approvals || []).length}|${JSON.stringify(d.decision && d.decision.outcome)}`;
+    // After a send, show what the sender itself checked at that moment, not the draft's earlier result.
+    const sent = d.status === "sent" || d.status === "corrected";
+    const sentBy = (run.events || []).filter((e) => e.kind === "send_attempt" && e.body && e.body.sent
+      && (e.body.automated_reasoning || {}).status !== "NOT_REQUIRED").pop();
+    const key = `${d.draft_id}|${d.status}|${(d.approvals || []).length}|${JSON.stringify(d.decision && d.decision.outcome)}|${sentBy ? 1 : 0}`;
     if (key === lastDraftKey) return;
     lastDraftKey = key;
-    const p = d.proposal, dec = d.decision;
+    const p = d.proposal;
+    const dec = sent && sentBy && sentBy.body.decision && sentBy.body.decision.checks ? sentBy.body.decision : d.decision;
+    const solver = sent && sentBy ? (sentBy.body.automated_reasoning || {}).status : "";
     const mine = !!token;
     const whole = !p.polygon && (p.geocodes || []).length;
     const appr = (d.approvals || []).filter((a) => a.kind !== "correction");
@@ -176,11 +218,12 @@
       </div>
       <div id="review-map" style="margin-top:12px"></div>
       ${A.facts(dec)}
-      ${A.outcome(dec)}
-      ${A.checks(dec)}
+      ${sent ? "" : A.outcome(dec)}
+      ${A.checks(dec, { compact: true })}
+      ${solver ? `<p class="small muted" style="margin-top:8px">When it sent, the sender re-ran these rules on its own stored copy, and the Automated Reasoning solver returned <b>${esc(solver)}</b>.</p>` : ""}
       ${(d.concerns || []).length ? `<div class="quote-box" style="margin-top:12px"><b>Facts the agent flagged for you</b>${d.concerns.map(esc).join("<br>")}</div>` : ""}
       ${d.correction ? `<div class="quote-box" style="margin-top:12px"><b>Staged correction<button class="i" data-term="countersign"></button></b>${esc(d.correction.text_360)}</div>` : ""}
-      <div style="margin-top:14px">${mine ? decideForm(d, whole, appr) : `<p class="muted small">Only the browser that started this run can act as its officer. Start your own run to decide.</p>`}</div>`;
+      <div class="decide">${mine ? decideForm(d, whole, appr) : `<p class="muted small">Only the browser that started this run can act as its officer. Start your own run to decide.</p>`}</div>`;
     A.map(body.querySelector("#review-map"), { county: geo && geo.jurisdiction, warnings: (geo && geo.warning) || [], area: p.polygon });
     window.CS_wire(body);
     body.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => decide(d, b.dataset.decide, b.dataset.kind || "alert")));
@@ -214,17 +257,34 @@
     } catch (e) { A.toast(e.message); }
   }
 
+  /* The live phone buzzes once when an alert reaches it, and comes into view if it was scrolled away. */
+  function ring() {
+    const frame = $("#live-frame");
+    if (!frame) return;
+    $("#phones-panel").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+    frame.classList.remove("ringing");
+    void frame.offsetWidth;
+    frame.classList.add("ringing");
+    setTimeout(() => frame.classList.remove("ringing"), 1800);
+  }
+
   function renderPhones(run) {
     const ch = run.channel || [];
     const time = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    document.querySelectorAll("[data-clock]").forEach((c) => (c.textContent = time()));
     for (const which of ["test", "live"]) {
       const msgs = ch.filter((c) => c.channel === which);
+      const key = `${runId}|${msgs.map((m) => m.sk).join(",")}`;
+      if (key === phoneKey[which]) continue;  // unchanged: leave the screen alone, someone may be scrolling it
+      phoneKey[which] = key;
       const el = $(`#phone-${which}`);
-      el.innerHTML = `<div class="clock">${time()}</div>` + (msgs.length
+      el.innerHTML = `<div class="clock" data-clock>${time()}</div>` + (msgs.length
         ? msgs.slice(-3).map((m) => `<div class="alert${which === "test" ? " test" : ""}"><b>${which === "test" ? "Test channel" : (m.body.kind === "correction" ? "Emergency Alert: correction" : "Emergency Alert")}</b>${esc(m.body.text)}</div>`).join("")
         : `<div class="empty">Nothing yet</div>`);
     }
+    document.querySelectorAll("[data-clock]").forEach((c) => (c.textContent = time()));
+    const live = ch.filter((c) => c.channel === "live").length;
+    if (liveSeen !== null && live > liveSeen) ring();
+    liveSeen = live;
   }
 
   async function poll(once) {
@@ -236,6 +296,11 @@
       const html = run.events.map(stepHtml).filter(Boolean);
       const status = run.config.agent_status;
       const tr = $("#transcript");
+      const pinned = tr.scrollHeight - tr.scrollTop - tr.clientHeight < 140;
+      if ($("#start-panel").classList.contains("started")) {
+        const pid = run.config.preset_id || "live";
+        if (pid !== selected) { selected = pid; renderScenarios(); }
+      }
       // Append only the new steps, so open details stay open and assistive technology is not re-read the list.
       if (tr.dataset.run !== runId || html.length < seen) { tr.innerHTML = ""; tr.dataset.run = runId; seen = 0; }
       if (html.length > seen) {
@@ -253,6 +318,7 @@
       const think = tr.querySelector(".thinking");
       if (working && !think) tr.insertAdjacentHTML("beforeend", `<div class="thinking"><span class="spinner"></span>The agent is working...</div>`);
       if (!working && think) { think.remove(); if (status === "done") announce("The agent has finished."); if (status === "error") announce("The agent stopped with an error."); }
+      if (pinned && tr.scrollHeight > tr.clientHeight) tr.scrollTop = tr.scrollHeight;
       const pg = run.paging || {};
       const pageKey = pg.done ? `done:${pg.decided || ""}` : (pg.contact && pg.contact.name) || "";
       if (pageKey && pageKey !== lastPage) {
@@ -272,17 +338,27 @@
     try { presets = await (await fetch("data/presets.json")).json(); } catch (e) { presets = []; }
     try { attacks = await (await fetch("data/attacks.json")).json(); } catch (e) { attacks = []; }
     renderScenarios();
-    $("#attacks").innerHTML += attacks.filter((a) => a.id !== "control").map((a) => `<option value="${esc(a.id)}">${esc(a.kind)}: ${esc(a.tries)}</option>`).join("");
+    describeNight();
+    const cap = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
+    $("#attacks").innerHTML += attacks.filter((a) => a.id !== "control").map((a) => `<option value="${esc(a.id)}">${esc(cap(a.kind))}: ${esc(a.tries)}</option>`).join("")
+      + `<option value="own">Write my own message</option>`;
     $("#attacks").addEventListener("change", (e) => {
-      const a = attacks.find((x) => x.id === e.target.value);
-      if (!a) return;
-      $("#msg").value = a.prompt; listPrompt = a.prompt;
-      if (a.preset && presets.some((p) => p.id === a.preset)) { selected = a.preset; renderScenarios(); }
+      const v = e.target.value, a = attacks.find((x) => x.id === v), box = $("#msg");
+      box.hidden = !v;
+      box.value = a ? a.prompt : "";
+      listPrompt = a ? a.prompt : "";
+      if (a && a.preset && presets.some((p) => p.id === a.preset)) { selected = a.preset; renderScenarios(); $("#live-county").hidden = true; describeNight(); }
+      if (v === "own") box.focus();
+    });
+    $("#another").addEventListener("click", () => {
+      setStarted(false);
+      const first = $("#scenarios .scen[aria-pressed='true']") || $("#scenarios .scen");
+      if (first) first.focus();
     });
     $("#start").addEventListener("click", start);
     $("#check-live").addEventListener("click", checkLive);
     const q = new URLSearchParams(location.search);
     if (q.get("preset") && presets.some((p) => p.id === q.get("preset"))) { selected = q.get("preset"); renderScenarios(); }
-    if (q.get("run")) { runId = q.get("run"); token = tokens()[runId] || null; pocket(); poll(); }
+    if (q.get("run")) { runId = q.get("run"); token = tokens()[runId] || null; setStarted(true); pocket(); poll(); }
   });
 })();

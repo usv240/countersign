@@ -99,6 +99,7 @@ h1, h2, h3, h4 { font-weight: 600; line-height: 1.05; letter-spacing: -0.025em; 
 p { margin: 0; text-wrap: pretty; }
 button, input, select, textarea { font: inherit; color: inherit; }
 * { scrollbar-color: var(--soft) transparent; scrollbar-width: thin; }
+[hidden] { display: none !important; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: 8px; top: 8px; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; z-index: 100; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: var(--radius-sm); font-family: var(--sans); }
 .skip:focus { width: auto; height: auto; clip: auto; }

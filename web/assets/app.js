@@ -26,7 +26,12 @@
 
   function checks(decision, opts = {}) {
     const list = (decision.checks || []).filter((c) => opts.all || !(c.status === "info" && ["R7", "R10", "R6"].includes(c.rule) && !c.message.startsWith("Paging:")));
-    return `<ol class="checks2">${list.map((c) => `<li><span class="rid">${esc(c.rule)}</span><span>${esc(c.name)}<button class="i" data-tip-title="${esc(c.rule)}: ${esc(c.name)}" data-tip="${esc(RULE_TIPS[c.rule] || "")}"></button></span>${pill(c.status)}<span class="msg">${esc(c.message)}</span></li>`).join("")}</ol>`;
+    const row = (c) => `<li><span class="rid">${esc(c.rule)}</span><span>${esc(c.name)}<button class="i" data-tip-title="${esc(c.rule)}: ${esc(c.name)}" data-tip="${esc(RULE_TIPS[c.rule] || "")}"></button></span>${pill(c.status)}<span class="msg">${esc(c.message)}</span></li>`;
+    if (!opts.compact) return `<ol class="checks2">${list.map(row).join("")}</ol>`;
+    // On the officer's screen: what needs a person stays open, what passes folds to one line that opens.
+    const open = list.filter((c) => c.status !== "pass"), passed = list.filter((c) => c.status === "pass");
+    return `${open.length ? `<ol class="checks2">${open.map(row).join("")}</ol>` : ""}${passed.length
+      ? `<details class="passed"><summary>${passed.length} ${passed.length === 1 ? "rule passes" : "rules pass"}: ${passed.map((c) => esc(c.rule)).join(", ")}</summary><ol class="checks2">${passed.map(row).join("")}</ol></details>` : ""}`;
   }
 
   const OUTCOME = {

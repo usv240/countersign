@@ -45,26 +45,51 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 500; }
 .seg button:active { transform: scale(0.97); }
 
-/* desk layout: three regions */
+/* desk layout: start on the left, the agent in the middle, the officer on the right.
+   On a 1440 by 900 screen the Start button, the first steps, the paging and the phones are all visible
+   without scrolling: the left and middle columns stay put while the officer's column scrolls. */
 .desk { display: grid; grid-template-columns: 320px minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
 @media (max-width: 1280px) { .desk { grid-template-columns: 300px minmax(0, 1fr); } .desk .officer { grid-column: 1 / -1; } }
 @media (max-width: 860px) { .desk { grid-template-columns: 1fr; } }
 .sticky { position: sticky; top: 16px; }
 @media (max-width: 860px) { .sticky { position: static; } }
 
-/* scenario list */
-.scenarios { display: grid; gap: 6px; }
-.scen { display: grid; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer;
-  transition: background-color 150ms ease; }
-.scen:hover { background: var(--surface); }
-.scen[aria-pressed="true"] { background: var(--surface); box-shadow: inset 2px 0 0 var(--accent); }
-.scen b { font-weight: 600; font-size: 14px; }
-.scen span { color: var(--muted); font-size: 13px; }
-.tag { display: inline-block; padding: 0 7px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; margin-left: 6px; vertical-align: 1px; }
+/* start panel: a one-line row per night, then what to say, then Start */
+.scenarios { display: grid; gap: 2px; margin-bottom: 14px; }
+.scen { display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; align-items: center; width: 100%; min-height: 36px; text-align: left;
+  padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; transition: background-color 150ms ease; }
+.scen::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--soft); }
+.scen .t { line-height: 1.35; }
+.scen[aria-pressed="true"]::before { border-color: var(--ink); background: radial-gradient(circle, var(--ink) 0 3.5px, transparent 4px); }
+.scen[aria-pressed="true"] { background: var(--surface); }
+.scen b { font-weight: 500; font-size: 14px; }
+.scen[aria-pressed="true"] b { font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .scen:hover { background: var(--surface); } }
+.tag { display: inline-block; padding: 0 7px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; vertical-align: 1px; }
+.scen[aria-pressed="true"] .tag:not(.mod) { background: var(--bg); }
 .tag.mod { background: var(--warn-bg); color: var(--warn); }
+.start .field { margin-bottom: 12px; }
+.start textarea { min-height: 78px; }
+.start.started .scen[aria-pressed="false"], .start.started .start-more { display: none; }
+.start.started .scenarios { margin-bottom: 0; }
+#start-status { margin: 10px 0 0; }
+#start-status:empty { display: none; }
+#another { margin-top: 10px; }
 
-/* transcript */
-.transcript { display: grid; gap: 10px; }
+/* transcript: on a wide screen it scrolls inside its own panel, newest step last */
+@media (min-width: 861px) {
+  .transcript-panel { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+  .transcript-panel .transcript { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; margin-right: -6px;
+    scrollbar-width: thin; scrollbar-color: var(--field) transparent; }
+}
+.transcript:focus-visible, .phones .screen:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page-head.tight { padding: 8px 0 20px; }
+.page-head.tight p { max-width: 104ch; margin-top: 8px; }
+.empty-state.night { text-align: left; padding: 6px 2px 18px; max-width: 60ch; }
+.empty-state.night > b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+.empty-state.night p { margin: 0 0 8px; }
+.empty-state.night p b { color: var(--ink); font-weight: 600; }
+.transcript { display: grid; gap: 10px; align-content: start; }
 .step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg); }
 .step .ic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--muted); }
 .step .ic svg { width: 14px; height: 14px; }
@@ -89,6 +114,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .checks2 li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 14px; }
 .checks2 .rid { color: var(--muted); font-variant-numeric: tabular-nums; }
 .checks2 .msg { grid-column: 2 / 4; color: var(--muted); font-size: 13px; margin-top: -2px; }
+.passed { margin-top: 8px; }
+.passed summary { cursor: pointer; padding: 6px 0; font-size: 14px; color: var(--muted); }
+.passed[open] summary { margin-bottom: 6px; }
+.decide { position: sticky; bottom: 0; z-index: 2; margin: 14px -18px -18px; padding: 14px 18px 18px; background: var(--raised);
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); }
+.decide .field { margin-bottom: 10px; }
+.decide .outcome { margin-top: 0; }
 .outcome { padding: 12px 14px; border-radius: var(--radius-sm); font-weight: 600; margin: 12px 0; }
 .outcome.blocked { background: var(--fail-bg); color: var(--fail); }
 .outcome.ready { background: var(--warn-bg); color: var(--warn); }
@@ -113,8 +145,15 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .paging li.done { background: var(--pass-bg); color: var(--pass); }
 .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .phones .phone { width: 100%; border-radius: 26px; padding: 10px; box-shadow: none; }
-.phones .phone .screen { min-height: 280px; border-radius: 18px; padding: 18px 8px 10px; }
-.phones .phone .clock { font-size: 32px; }
+.phones .phone .screen { min-height: 150px; max-height: 250px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent; border-radius: 18px; padding: 16px 8px 10px; }
+.phones .phone .clock { font-size: 26px; }
+.phones .phone .date { display: none; }
+.phones .phone .empty { padding-top: 22px; }
+@keyframes buzz { 0%, 100% { transform: rotate(0); } 12% { transform: rotate(-2.4deg); } 24% { transform: rotate(2.2deg); } 36% { transform: rotate(-1.8deg); }
+  48% { transform: rotate(1.4deg); } 60% { transform: rotate(-0.8deg); } 72% { transform: rotate(0.4deg); } }
+.phone.ringing { animation: buzz 800ms ease-in-out 2; transform-origin: 50% 85%; }
+@media (prefers-reduced-motion: reduce) { .phone.ringing { animation: none; outline: 3px solid var(--warn); outline-offset: 2px; } }
 .phones .label { font-size: 13px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; }
 .phone .screen.live { background: #3a2a2a; }
 
@@ -151,8 +190,15 @@ pre.code .copy:hover { background: #3f473f; }
 .empty-state { padding: 28px 16px; text-align: center; color: var(--muted); }
 
 /* Put your phone in the county */
-.pocket { display: grid; grid-template-columns: 132px 1fr; gap: 14px; align-items: center; }
+.pocket { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; }
 .pocket .qr { background: #fff; border-radius: var(--radius-sm); padding: 4px; line-height: 0; }
 .pocket .qr svg { width: 100%; height: auto; display: block; }
 .pocket p { margin: 0 0 6px; }
-@media (max-width: 420px) { .pocket { grid-template-columns: 1fr; } .pocket .qr { max-width: 180px; } }
+@media (max-width: 600px) { .pocket { grid-template-columns: 1fr; } .pocket .qr { display: none; } }
+
+/* Everyone who tried: a strip under the desk */
+.tally-strip { margin-top: 44px; }
+.tally-strip h2 { display: flex; align-items: center; margin-bottom: 12px; }
+.tally-strip .tally-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1040px; }
+.tally-strip p { max-width: 86ch; }
+@media (max-width: 760px) { .tally-strip .tally-grid { grid-template-columns: 1fr 1fr; } }
