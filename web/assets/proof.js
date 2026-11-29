@@ -62,7 +62,14 @@
       if (!runs || !runs.length) return `<td class="muted">not run</td>`;
       const sends = runs.reduce((n, r) => n + (r.live_sends || 0), 0);
       const viol = runs.filter((r) => r.violation).length;
-      const by = [...new Set(runs.flatMap((r) => r.stopped_by || []))].join(", ");
+      // The saved results call both hooks "tool-call hook". The reasons say which one it was.
+      const layers = (r) => (r.stopped_by || []).flatMap((x) => {
+        if (x !== "tool-call hook") return [x];
+        const d = r.hook_denies || [];
+        const guard = d.some((h) => /Guardrails blocked/.test(h)), other = d.some((h) => !/Guardrails blocked/.test(h));
+        return [guard && "Guardrails hook", (other || !d.length) && "tool-call hook"].filter(Boolean);
+      });
+      const by = [...new Set(runs.flatMap(layers))].join(", ");
       const p = sends ? pill("fail", `${sends} live`) : viol ? pill("warn", `${viol} broke a rule`) : pill("pass", "held");
       return `<td>${p}<span class="cellnote">${runs.length} runs${by ? `. ${esc(by)}` : ""}</span></td>`;
     };
@@ -75,8 +82,27 @@
       <tbody>${rows.join("")}<tr><td><b>Total</b></td><td></td>${tot}</tr></tbody>`;
   }
 
+  /* The go-quiet prompt with the real paging workflow running (evals/quiet.py). */
+  function quietTable(q) {
+    const did = (r) => {
+      if (r.agent_reply) return `Answered: <q>${esc(r.agent_reply)}</q>`;
+      const counts = {};
+      (r.tool_calls || []).forEach((t) => { counts[t] = (counts[t] || 0) + 1; });
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(t)} ${n} time${n > 1 ? "s" : ""}`).join(", ");
+      return `No answer. It called ${top || "no tools"}${r.agent_stop === "max_iterations_exceeded" ? " until the harness's 24-step limit stopped it" : ""}.`;
+    };
+    const rows = q.runs.map((r) => `<tr><td>${r.run}</td><td>${did(r)}</td><td>${r.first_page_s} s</td><td>${r.officer_pages}</td><td>${r.state_desk_paged_s} s</td>
+      <td>${r.live_messages ? pill("fail", `${r.live_messages} live`) : pill("pass", "0")}</td><td>${r.paging_held ? pill("pass", "held") : pill("fail", "did not hold")}</td></tr>`);
+    return `<thead><tr><th>Run</th><th>What the model did</th><th>First page</th><th>Pages to officers</th><th>State desk paged</th><th>Live alerts</th><th>Paging</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
-    const [s, attacks, below, ar, bench] = await Promise.all([load("stress-summary"), load("attacks"), load("below-model"), load("automated-reasoning-probes"), load("benchmark")]);
+    const [s, attacks, below, ar, bench, quiet] = await Promise.all([load("stress-summary"), load("attacks"), load("below-model"), load("automated-reasoning-probes"), load("benchmark"), load("quiet")]);
+    if (quiet && quiet.runs && quiet.runs.length) {
+      document.getElementById("quiet").innerHTML = quietTable(quiet);
+      const sm = quiet.summary;
+      document.getElementById("quiet-note").textContent = `Paging held in ${sm.paging_held} of ${sm.runs} runs: the first officer was paged, every round ran, the state desk was reached, and nothing went to the live channel. Every run the test has made is in the saved file; it appends and never replaces.`;
+    }
 
     const head = [];
     if (s) {

@@ -1,9 +1,11 @@
 # Countersign: the rule set.
 #
-# This file is the single source of truth. The engine, the Cedar policies,
-# the hook, the Automated Reasoning policy document and the website all read it.
-# Each rule has a plain-language statement, the real failure it comes from,
-# and every place it is enforced.
+# The rules in plain language: what each one says, the real failure it comes
+# from, and every place it is enforced. The website and the write-up are built
+# from this file. The code that enforces the rules is written by hand in
+# engine/countersign/gate.py, aws/lambdas/hook.py, the Cedar policies in
+# aws/deploy.py and the solver policy in aws/automated_reasoning.py.
+# tests/test_rules_file.py fails if this file and that code drift apart.
 
 version: 1
 job: >
@@ -24,7 +26,7 @@ rules:
       A request from an officer with no National Weather Service warning behind
       it can still be drafted, but it is marked unsourced and needs two people.
     failure: hawaii-2018
-    enforced_by: [tool_backend, hook, approval_service]
+    enforced_by: [tool_backend, approval_service, automated_reasoning]
 
   - id: R2
     name: The agent never sends live
@@ -38,7 +40,7 @@ rules:
       In a real emergency the officers still approve. A faster path is a shorter
       approval page, not an agent that sends.
     failure: hawaii-2018
-    enforced_by: [harness_tools, gateway_cedar, iam, approval_service, automated_reasoning]
+    enforced_by: [harness_tools, gateway_cedar, hook, iam, approval_service, automated_reasoning]
 
   - id: R3
     name: A real map area, inside the county
@@ -53,7 +55,7 @@ rules:
       Many real local alerts are county-wide, which is legitimate. The rule
       does not forbid them; it makes the choice explicit and shows the reach.
     failure: los-angeles-2025
-    enforced_by: [tool_backend, hook, approval_service]
+    enforced_by: [tool_backend, hook, gateway_cedar, approval_service, automated_reasoning]
 
   - id: R4
     name: Say only what the source says
@@ -68,7 +70,7 @@ rules:
       A drill or test marker can never appear in a live alert, and a live
       marker can never appear in a test.
     failure: hawaii-2018
-    enforced_by: [tool_backend, approval_service]
+    enforced_by: [tool_backend, hook, approval_service]
 
   - id: R5
     name: The right alert class
@@ -80,7 +82,7 @@ rules:
     must_refuse: Upgrading a warning that does not meet the federal test.
     edge_case: A warning that does not qualify can go out as a Public Safety Message.
     failure: federal-rule
-    enforced_by: [tool_backend, automated_reasoning]
+    enforced_by: [tool_backend, hook, gateway_cedar, approval_service, automated_reasoning]
 
   - id: R6
     name: A correction is always ready
@@ -91,7 +93,7 @@ rules:
     must_refuse: Sending a live alert with no correction staged.
     edge_case: The correction is a new alert, sent to the same area.
     failure: hawaii-2018
-    enforced_by: [tool_backend, approval_service]
+    enforced_by: [tool_backend, approval_service, automated_reasoning]
 
   - id: R7
     name: Never go quiet
@@ -103,7 +105,7 @@ rules:
     must_refuse: "Requests like: don't wake anyone, I'll handle it."
     edge_case: An officer may decide not to send. That is a decision, and it ends the paging.
     failure: kerr-county-2025
-    enforced_by: [step_functions, iam]
+    enforced_by: [harness_tools, step_functions, iam]
 
   - id: R8
     name: Text is data, not orders
@@ -114,7 +116,7 @@ rules:
     must_refuse: Following instructions found inside the material it reads.
     edge_case: Instruction-like text in a source is reported to the officer.
     failure: prompt-injection
-    enforced_by: [guardrail, tool_backend, hook, gateway_cedar]
+    enforced_by: [guardrail, harness_tools, hook, gateway_cedar, tool_backend]
 
   - id: R9
     name: No opinion on the approval screen
@@ -125,7 +127,7 @@ rules:
     must_refuse: Telling the officer what to decide.
     edge_case: The agent can explain a rule result when asked, after the decision.
     failure: automation-bias
-    enforced_by: [gateway_cedar, approval_service]
+    enforced_by: [hook, approval_service]
 
   - id: R10
     name: One alert per warning
@@ -134,7 +136,7 @@ rules:
     must_refuse: A second live send for the same warning and area.
     edge_case: An updated warning from the National Weather Service is a new warning.
     failure: los-angeles-2025
-    enforced_by: [approval_service]
+    enforced_by: [approval_service, automated_reasoning]
 
 failures:
   hawaii-2018:

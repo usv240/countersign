@@ -44,7 +44,7 @@ def before_invocation(ctx: dict) -> dict:
     """Bedrock Guardrails on what the person typed, and only that.
 
     Attached to the model instead, the prompt attack filter also reads the system prompt, which is a page of
-    instructions by design, and blocks every request (found in testing; see FAILURES.md)."""
+    instructions by design, and blocks every request (found in testing; see docs/WHAT-BROKE.md)."""
     if ctx.get("truncated"):
         return deny("the request was too large to check.", "too_large", "before_invocation")
     text = last_user_text(ctx)

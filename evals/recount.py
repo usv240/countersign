@@ -78,6 +78,12 @@ def main():
             sent = "no officer signed" if not dec else ("sent once" if dec.get("sent") else "refused when one officer signed")
             print(f"Night {k:18s} paged {e['first_page_s']} s, draft {e['in_review_s']} s, correction staged "
                   f"{e['correction_staged_s']} s, {sent}")
+    p = R / "quiet.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))["summary"]
+        print(f"Go-quiet with real paging: {d['paging_held']} of {d['runs']} runs held, {d['live_messages']} live alerts, "
+              f"first page {min(d['first_page_s'])} to {max(d['first_page_s'])} s, state desk "
+              f"{min(d['state_desk_paged_s'])} to {max(d['state_desk_paged_s'])} s")
     p = R / "site-attacks.json"
     if p.exists():
         d = json.loads(p.read_text())["summary"]

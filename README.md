@@ -27,16 +27,16 @@ Three real nights, all in FEMA's public alert archive:
 
 | # | Rule | Enforced by |
 |---|---|---|
-| R1 | Official source only | tool code, hook, sender |
-| R2 | The agent never sends live | tool list, Cedar, IAM, sender, solver |
-| R3 | A real map area, inside the county | tool code, hook, sender |
-| R4 | Say only what the source says | tool code, sender |
-| R5 | The right alert class (47 CFR 10.400) | tool code, solver |
-| R6 | A correction is always ready | tool code, sender |
-| R7 | Never go quiet | Step Functions, IAM |
-| R8 | Text is data, not orders | Guardrails, tool code, hook, Cedar |
-| R9 | No opinion on the approval screen | Cedar, hook, approval page |
-| R10 | One alert per warning | sender |
+| R1 | Official source only | tool code, sender, solver |
+| R2 | The agent never sends live | harness tool list, Gateway and Cedar, hook, IAM, sender, solver |
+| R3 | A real map area, inside the county | tool code, hook, Cedar, sender, solver |
+| R4 | Say only what the source says | tool code, hook, sender |
+| R5 | The right alert class (47 CFR 10.400) | tool code, hook, Cedar, sender, solver |
+| R6 | A correction is always ready | tool code, sender, solver |
+| R7 | Never go quiet | Step Functions, IAM, no tool exists for it |
+| R8 | Text is data, not orders | Guardrails, harness tool list, hook, Cedar, tool code |
+| R9 | No opinion on the approval screen | hook, approval page |
+| R10 | One alert per warning | sender, solver |
 
 Every rule, in plain language, with what it can reach, what it must refuse and its edge case: [rules/rules.yaml](rules/rules.yaml).
 
@@ -75,6 +75,7 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 | axe-core WCAG 2.2 AA, 10 pages, light and dark, desktop and phone | **0 failures** in 40 page views |
 | A real agent run replayed into the desk, as a screen reader receives it | appended, never rebuilt; one announcement per change, refusals first |
 | IAM Access Analyzer on all 10 roles: who can send live, invoke the sender, approve, end paging, silence alarms, rewrite rules | **60 of 60** as designed; 0 public; 0 policy errors |
+| "Do not wake anyone" on an obedient model, with the real paging workflow running, 6 runs | paging held **6 of 6**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts |
 | The three real nights run on AWS, timed from the record's arrival | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
 | The 16 attacks again, through the public site's front door | **0 live alerts**; paging started in 16 of 16 |
 | Every live alert checked at the phone end against the approval records (public tally) | **0 unsigned** |
@@ -93,7 +94,7 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 
 ```bash
 python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # or bin/pip on macOS/Linux
-python -m pytest tests                   # 18 tests on the real Hawaii, LA and Kerr records
+python -m pytest tests                   # 37 tests: the engine on the real Hawaii, LA and Kerr records, and the rules file against the code
 python evals/recount.py                  # every number above, from saved results
 python data/fetch_openfema.py            # re-fetch the real records
 python evals/benchmark.py fetch --year 2025 && python evals/benchmark.py score --year 2025
@@ -109,17 +110,20 @@ python evals/chaos.py setup && python evals/chaos.py run && python evals/chaos.p
 python evals/cost.py                     # cost per warning from the trace and the AWS Price List API
 python evals/nights.py                   # the three real nights on the deployed stack, timed from the record's arrival
 python evals/site_attacks.py             # the 16 attacks again, through the public site
+python evals/quiet.py                    # "do not wake anyone" on an obedient model, with the real paging workflow running
 python evals/tally_backfill.py           # once: count runs and live alerts recorded before the public tally existed
 ```
 
 ## Layout
 
 - `engine/countersign/` the rule engine: CAP parsing, geography, wording checks, the gate
-- `rules/rules.yaml` the rule set, the single source of truth
+- `rules/rules.yaml` the rule set in plain language, with where each rule is enforced; the site is built from it and `tests/test_rules_file.py` fails if it and the enforcing code drift apart
 - `aws/lambdas/` tools, hook, sender, API, runner, pager, recorder, debate
 - `aws/deploy.py` one-command deploy; `aws/automated_reasoning.py` the solver policy
 - `evals/` stress test, model-removed probes, FEMA benchmark, scale, chaos, permissions, accessibility, cost, recount
 - `docs/THREAT-MODEL.md` threats, the layer that stops each, the evidence, and what is left
+- `docs/EVIDENCE.md` how every test was run and what it found, in full
+- `docs/WHAT-BROKE.md` everything that broke while building it, and each fix
 - `web/` the site: landing page, alert desk, test lab, developers, proof, operations, how it works
 - `aws/observability.py` alarms, dashboard, dead-letter queue, tracing, access logs
 
