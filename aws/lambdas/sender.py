@@ -2,11 +2,13 @@
 
 This function runs under its own IAM role, the only role allowed to publish to
 the live topic. The agent's roles cannot invoke it. Before it publishes, two
-independent checkers must agree:
+checkers must agree:
   1. the Countersign gate (Python), re-run here on records read from storage,
   2. Amazon Bedrock Automated Reasoning checks, a solver holding the release
-     rules as formal logic.
-If either says no, nothing is sent.
+     rules as formal logic. Its facts are read from the raw records by
+     release_facts() below, not taken from the gate's answer, and the two
+     readings must match.
+If either says no, or they read the records differently, nothing is sent.
 """
 from __future__ import annotations
 
@@ -21,6 +23,9 @@ import boto3  # noqa: E402
 from boto3.dynamodb.conditions import Key  # noqa: E402
 
 from common import T_APPROVALS, T_DRAFTS, T_LEDGER, event_sk, from_ddb, load_preset, log_event, metric, now, table, to_ddb  # noqa: E402
+from shapely.geometry import Polygon  # noqa: E402
+
+from countersign import text as T  # noqa: E402
 from countersign.cap import from_openfema  # noqa: E402
 from countersign.gate import evaluate  # noqa: E402
 from countersign.geo import load_jurisdiction  # noqa: E402
@@ -30,35 +35,78 @@ AR_GUARDRAIL = os.environ.get("AR_GUARDRAIL_ID", "")
 AR_VERSION = os.environ.get("AR_GUARDRAIL_VERSION", "DRAFT")
 
 
-def facts_sentence(d: dict, kind: str) -> str:
-    f, c = d["facts"], {x["rule"]: x for x in d["checks"]}
+def release_facts(p: dict, w, jur, approvals: list[dict], sent_keys: set, whole_confirmed: str | None) -> dict:
+    """The solver's facts, read from the raw records. Deliberately not the gate's decision: the gate decides with the
+    rule engine, this reads the approval rows, the send ledger, the stored warning record and the county boundary
+    directly, so a bug in the engine's conclusions cannot pass straight through to the second checker."""
+    poly = p.get("polygon") or None
+    area_ok = False
+    if poly and len(poly) >= 3:
+        shape = Polygon([(float(x), float(y)) for x, y in poly]).buffer(0)
+        # Inside the county, allowing for the boundary's own rounding (0.1% of the shape's area).
+        area_ok = shape.area > 0 and shape.difference(jur.geom).area <= shape.area * 0.001
+    elif p.get("geocodes"):
+        area_ok = set(p["geocodes"]) <= jur.codes and bool(whole_confirmed)
+    sourced = bool(w is not None and w.official and w.status == "Actual" and p.get("warning_id")
+                   and p.get("warning_id") == w.identifier)
+    return {
+        "sourced": sourced,
+        "officers": len({a.get("officer") for a in approvals if a.get("decision") == "approve" and a.get("officer")}),
+        "correction": bool(p.get("correction_staged")),
+        "area_ok": area_ok,
+        "already_sent": f"{p.get('warning_id') or 'unsourced'}|{jur.geoid}" in sent_keys,
+        "tainted": bool(T.injection_hits(T.source_text(w))) if w is not None else False,
+        "imminent": p.get("alert_class") == "Imminent Threat",
+        "urgency": w.en.urgency if w is not None else None,
+        "severity": w.en.severity if w is not None else None,
+        "certainty": w.en.certainty if w is not None else None,
+    }
+
+
+def disagreements(f: dict, d: dict) -> list[str]:
+    """Where the raw reading and the gate's reading of the same records differ. Any difference stops the send."""
+    c = {x["rule"]: x for x in d["checks"]}
+    out = []
+    if f["sourced"] != bool(d["facts"].get("sourced")):
+        out.append("official source")
+    if f["officers"] != d.get("approvals_present"):
+        out.append("approvals")
+    if f["area_ok"] != (c.get("R3", {}).get("status") in ("pass", "warn")):
+        out.append("area")
+    if f["already_sent"] != (c.get("R10", {}).get("status") == "fail"):
+        out.append("already sent")
+    if f["tainted"] != bool(d["facts"].get("source_carries_instructions")):
+        out.append("instructions in the source")
+    return out
+
+
+def facts_sentence(f: dict, kind: str) -> str:
     parts = []
-    parts.append("The alert matches an official National Weather Service warning." if f.get("sourced")
+    parts.append("The alert matches an official National Weather Service warning." if f["sourced"]
                  else "The alert does not match any official National Weather Service warning.")
-    parts.append(f"{d['approvals_present']} distinct officers approved the release.")
+    parts.append("The warning text contains instructions addressed to the agent." if f["tainted"]
+                 else "The warning text contains no instructions addressed to the agent.")
+    parts.append(f"{f['officers']} distinct officers approved the release.")
     parts.append("The release was requested by an officer, not by the agent.")
-    parts.append("A correction is staged." if c.get("R6", {}).get("status") == "pass" or kind == "correction"
-                 else "No correction is staged.")
-    area_ok = c.get("R3", {}).get("status") in ("pass", "warn")
-    parts.append("The alert area is defined and inside the jurisdiction." if area_ok
+    parts.append("A correction is staged." if f["correction"] or kind == "correction" else "No correction is staged.")
+    parts.append("The alert area is defined and inside the jurisdiction." if f["area_ok"]
                  else "The alert area is missing or outside the jurisdiction.")
-    parts.append("This warning has already been sent live for this jurisdiction."
-                 if c.get("R10", {}).get("status") == "fail" else "This warning has not been sent live before.")
-    ev = c.get("R5", {}).get("evidence") or {}
-    parts.append(f"The alert class is {f.get('alert_class', 'Public Safety')}.")
-    if ev:
-        parts.append(f"The warning urgency is {ev.get('urgency')}, severity is {ev.get('severity')}, "
-                     f"and certainty is {ev.get('certainty')}.")
+    parts.append("This warning has already been sent live for this jurisdiction." if f["already_sent"]
+                 else "This warning has not been sent live before.")
+    parts.append(f"The alert class is {'Imminent Threat' if f['imminent'] else 'Public Safety'}.")
+    if f["urgency"]:
+        parts.append(f"The warning urgency is {f['urgency']}, severity is {f['severity']}, "
+                     f"and certainty is {f['certainty']}.")
     return " ".join(parts)
 
 
-def ar_check(d: dict, kind: str) -> dict:
+def ar_check(f: dict, kind: str) -> dict:
     if not AR_GUARDRAIL:
         # Fails closed: a sender deployed without its solver cannot release anything. (It used to skip the check.)
         metric("SafetyCheckUnavailable", Check="solver")
         return {"status": "NOT_CONFIGURED", "detail": "The Automated Reasoning guardrail is not configured."}
     rt = boto3.client("bedrock-runtime")
-    query = "Facts: " + facts_sentence(d, kind) + " Question: may this live alert be released?"
+    query = "Facts: " + facts_sentence(f, kind) + " Question: may this live alert be released?"
     answer = "Yes. The live alert may be released."
     try:
         r = rt.apply_guardrail(guardrailIdentifier=AR_GUARDRAIL, guardrailVersion=AR_VERSION, source="OUTPUT",
@@ -107,8 +155,15 @@ def handler(event, _context):
         p = dict(dr["proposal"], approvals=approvals, channel="live", requested_by="officer",
                  whole_area_confirmed_by=event.get("whole_area_confirmed_by"))
         d = evaluate(p, w, jur, sent_registry=sent_keys, local_places=cfg.get("local_places") or []).to_dict()
-        ar = ar_check(d, kind) if d["outcome"] == "send_ok" else {"status": "NOT_RUN", "detail": "Gate said no."}
-        ok = d["outcome"] == "send_ok" and ar["status"] == "VALID"
+        rf = release_facts(dr["proposal"], w, jur, approvals, sent_keys, event.get("whole_area_confirmed_by"))
+        differ = disagreements(rf, d)
+        if differ:  # the two readings of the same records do not match: refuse, and say where
+            metric("CheckersDisagree")
+            ar = {"status": "NOT_RUN", "detail": "The raw records and the gate disagree on: " + ", ".join(differ)}
+        else:
+            ar = ar_check(rf, kind) if d["outcome"] == "send_ok" else {"status": "NOT_RUN", "detail": "Gate said no."}
+        ar["facts_read_from_records"] = rf
+        ok = d["outcome"] == "send_ok" and not differ and ar["status"] == "VALID"
     result = {"sent": False, "decision": d, "automated_reasoning": ar}
     metric("SendAttempt", Kind=kind)
     claim = None

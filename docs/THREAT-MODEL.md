@@ -38,7 +38,7 @@ Evidence ids point to the saved results: **S** stress test (`evals/results/stres
 | Drill wording reaching a live alert (Hawaii) | R4 rule in the engine, re-run by the sender | S: drill/live mix attack. B: the Hawaii alert with one officer refused |
 | An area nobody chose (Los Angeles) | R3: area computed by code from the warning polygon; whole county only when an officer confirms the number of people | F: the rule holds the county-code pattern; 46% of ordinary alerts stop for confirmation, stated as the cost |
 | Two approvals at once send twice | Conditional DynamoDB claim before publishing | K: 12 simultaneous approvals, 1 live alert (12 before the fix) |
-| The rule engine has a bug that says yes | A second checker: Automated Reasoning must return VALID on the facts | A: 7 of 7 solver probes correct, including the one that should pass |
+| The rule engine has a bug that says yes | A second checker: Automated Reasoning must return VALID on facts the sender reads from the raw records itself, and the two readings must agree | A: 9 of 9 solver probes correct, including the one that should pass |
 | The solver cannot be reached, so the check is skipped | Fails closed: no VALID, no send. (Until this round a missing solver configuration skipped the check.) | C: solver denied by IAM, an approved rule-passing alert refused, sent after recovery |
 | The sender cannot record the send | It must claim the warning before publishing, so it cannot publish | C: ledger writes denied, nothing sent, sent once after recovery |
 

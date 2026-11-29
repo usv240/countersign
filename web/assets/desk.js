@@ -210,7 +210,7 @@
     const geo = await geometry(run, d);
     const body = $("#review-body");
     body.innerHTML = `
-      <p class="sub">Draft ${esc(d.draft_id)}, status: <b>${esc(d.status.replace("_", " "))}</b></p>
+      <p class="sub">Draft ${esc(d.draft_id)}, status: <b>${esc(d.status.replace("_", " "))}</b>${d.drafted_by === "code" ? ` <span class="tag mod">drafted by code: the agent did not submit one</span>` : ""}</p>
       <div class="compare2">
         <div class="quote-box"><b>Alert, 360 characters</b>${esc(p.text_360)}<div class="count">${(p.text_360 || "").length} of 360</div></div>
         <div class="quote-box"><b>Older phones, 90 characters</b>${esc(p.text_90)}<div class="count">${(p.text_90 || "").length} of 90</div>

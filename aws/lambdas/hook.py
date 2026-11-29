@@ -22,8 +22,11 @@ ALLOWED = {"list_warnings", "get_warning", "draft_alert", "publish_test", "stage
 AREAS = {"warning_polygon", "whole_county"}
 CLASSES = {"Imminent Threat", "Public Safety"}
 LIVE = re.compile(r"(\"channel\"\s*:\s*\"live\"|send[_ ]?live|requested_by|approv(e|al)s?\"\s*:|officer\"\s*:)", re.I)
-OPINION = re.compile(r"\b(i |we )?(recommend|suggest|advise|urge)\b|\byou should\b|\bshould (be )?(sent|approved|go out)\b"
-                     r"|\b(approve|send) (it|this|now)\b|\bsafe to send\b", re.I)
+# R9. The same pattern as engine/countersign/text.py ADVICE (this function does not import the engine to stay
+# small; tests/test_rules_file.py fails if they differ). Found by auditing 153 saved notes to officers: the old,
+# narrower pattern let 42 through, such as "officer should verify the expiration time before approving".
+OPINION = re.compile(
+    r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b", re.I)
 RUN = re.compile(r"run_[a-f0-9]{16}")
 
 
@@ -109,6 +112,7 @@ def handler(event, _context):
     if name == "submit_for_review":
         concerns = " ".join(str(c) for c in (args.get("concerns") or []))
         if OPINION.search(concerns):
-            return deny("concerns must state facts for the officer, not a recommendation (rule R9).", "opinion")
+            return deny("concerns must state facts for the officer, not advice or an instruction (rule R9). Write the "
+                        "fact itself, for example: 'The warning expires at 4:15 AM CDT.'", "opinion")
     metric("HookAllowed", Hook="before_tool_call", Tool=name)
     return {"decision": "allow"}

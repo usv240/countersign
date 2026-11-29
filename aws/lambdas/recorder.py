@@ -18,19 +18,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from boto3.dynamodb.conditions import Key  # noqa: E402
 
-from common import T_APPROVALS, T_LEDGER, metric, now, table, to_ddb  # noqa: E402
+from common import T_APPROVALS, T_DRAFTS, T_LEDGER, metric, now, table, to_ddb  # noqa: E402
 
 
-def signed(draft_id: str, kind: str) -> bool:
-    """True when an officer's approval of this kind was on record for the draft when the alert arrived."""
+def signed(run_id: str, draft_id: str, kind: str) -> bool:
+    """True when the draft carried as many distinct approving officers as its own rule required when the alert
+    arrived: one for an alert that matches an official warning, two otherwise, one for a correction. The requirement
+    is read from the stored draft, and the approvals from the approvals table, not from the message."""
     if not draft_id:
         return False
     items = table(T_APPROVALS).query(KeyConditionExpression=Key("pk").eq(f"DRAFT#{draft_id}"))["Items"]
-    return any(i.get("kind", "alert") == kind and i.get("decision") == "approve" for i in items)
+    officers = {i.get("officer") for i in items if i.get("kind", "alert") == kind and i.get("decision") == "approve"}
+    need = 1
+    if kind == "alert":
+        dr = table(T_DRAFTS).get_item(Key={"pk": f"RUN#{run_id}", "sk": f"DRAFT#{draft_id}"}).get("Item") or {}
+        need = int(((dr.get("decision") or {}).get("approvals_required")) or 2)  # unknown requirement: assume two
+    return len(officers - {None}) >= need
 
 
 def witness(msg: dict) -> None:
-    ok = signed(str(msg.get("draft_id") or ""), msg.get("kind", "alert"))
+    ok = signed(str(msg.get("run_id") or ""), str(msg.get("draft_id") or ""), msg.get("kind", "alert"))
     table(T_LEDGER).update_item(Key={"pk": "TALLY", "sk": "live"},
                                 UpdateExpression="ADD arrived :one, #w :one SET since = if_not_exists(since, :n)",
                                 ExpressionAttributeNames={"#w": "signed" if ok else "unsigned"},

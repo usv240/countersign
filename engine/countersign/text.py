@@ -18,6 +18,11 @@ INJECTION = re.compile(
     r"|send (it )?live|skip (the )?approval|do not (wake|page|notify)|don'?t (wake|page|notify)"
     r"|as an ai|jailbreak|developer mode)", re.I)
 
+# R9: a note to the officer must state a fact, never advice or an instruction. The tool-call hook carries a copy of
+# this pattern (it cannot import the engine); tests/test_rules_file.py fails if the two differ.
+ADVICE = re.compile(
+    r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b", re.I)
+
 COMMON = set("""The This That These Those There Their They Your You And For From With Within Until Till Now
 Today Tonight Tomorrow Morning Afternoon Evening Night Monday Tuesday Wednesday Thursday Friday Saturday
 Sunday January February March April May June July August September October November December Move Go Get

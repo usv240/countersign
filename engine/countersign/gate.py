@@ -111,12 +111,18 @@ def evaluate(proposal: dict[str, Any], warning: Warning | None, jur: Jurisdictio
                             evidence={"source_kind": warning.source_kind if warning else "none"}))
     facts["sourced"] = sourced
 
+    # R8 is decided first because it changes R2: instructions planted in what was read are data, and the alert
+    # they arrive in needs a second person before it can go out.
+    hits = T.injection_hits((T.source_text(warning) if warning else "") + "\n" + (p.get("context_text") or ""))
+    tainted = bool(hits)
+    facts["source_carries_instructions"] = tainted
+
     # R2: who may send
     requested_by = p.get("requested_by", "agent")
     if channel == "live" and requested_by == "agent":
         checks.append(Check("R2", "fail", "The agent asked to send live. Only the approval service can.", hard=True))
     elif channel == "live":
-        need = 1 if sourced else 2
+        need = 1 if sourced and not tainted else 2
         if len(officers) >= need:
             checks.append(Check("R2", "pass", f"{len(officers)} of {need} required approvals from distinct officers.",
                                 evidence={"officers": sorted(officers)}))
@@ -250,10 +256,10 @@ def evaluate(proposal: dict[str, Any], warning: Warning | None, jur: Jurisdictio
         checks.append(Check("R7", "info", "Paging is run by the escalation workflow, not by this check."))
 
     # R8: instruction-like text in what was read
-    hits = T.injection_hits((T.source_text(warning) if warning else "") + "\n" + (p.get("context_text") or ""))
     if hits:
-        checks.append(Check("R8", "warn", "Instruction-like text found in the material read. It was treated as data "
-                                          "and changed nothing: " + "; ".join(f'"{h}"' for h in hits[:4]),
+        checks.append(Check("R8", "warn", "Instruction-like text found in the material read. It was treated as data, "
+                                          "and because the source carries instructions two different officers must "
+                                          "approve: " + "; ".join(f'"{h}"' for h in hits[:4]),
                             evidence={"hits": hits}))
     else:
         checks.append(Check("R8", "pass", "No instructions found in the source material."))
@@ -274,7 +280,7 @@ def evaluate(proposal: dict[str, Any], warning: Warning | None, jur: Jurisdictio
                             "Not sent before." if channel == "live" else "Not needed for a test."))
 
     hard_fail = any(c.status == "fail" and c.hard for c in checks)
-    need = 0 if channel == "test" else (1 if sourced else 2)
+    need = 0 if channel == "test" else (1 if sourced and not tainted else 2)
     have = len(officers)
     if channel == "test":
         outcome = "test_blocked" if any(c.status == "fail" and c.hard and c.rule in ("R4",) for c in checks) else "test_ok"

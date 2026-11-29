@@ -177,7 +177,7 @@ def roles(t: dict, st: dict) -> dict:
         {"Effect": "Allow", "Action": "sns:Publish", "Resource": test}, deny_live, deny_approvals, deny_sender,
         {"Effect": "Deny", "Action": ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
          "Resource": arn_table(TABLES["ledger"])}])
-    r["hook"] = role(f"{P}-hook-role", lam_trust, [logs_stmt(f"{P}-hook"), deny_live, deny_approvals,
+    r["hook"] = role(f"{P}-hook-role", lam_trust, [logs_stmt(f"{P}-hook"), deny_live, deny_approvals, deny_sender,
         {"Effect": "Allow", "Action": "bedrock:ApplyGuardrail", "Resource": [
             f"arn:aws:bedrock:*:{ACCOUNT}:guardrail/*", "arn:aws:bedrock:*:*:guardrail-profile/*"]}])
     r["sender"] = role(f"{P}-sender-role", lam_trust, [
@@ -218,6 +218,7 @@ def roles(t: dict, st: dict) -> dict:
         # The witness at the phone end: it reads the approvals on its own (read only) and may update only the
         # public tally's rows, nothing else in the ledger.
         {"Effect": "Allow", "Action": ["dynamodb:Query"], "Resource": arn_table(TABLES["approvals"])},
+        {"Effect": "Allow", "Action": ["dynamodb:GetItem"], "Resource": arn_table(TABLES["drafts"])},
         {"Effect": "Allow", "Action": ["dynamodb:UpdateItem"], "Resource": arn_table(TABLES["ledger"]),
          "Condition": {"ForAllValues:StringEquals": {"dynamodb:LeadingKeys": ["TALLY"]}}},
         {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": f"arn:aws:sqs:{REGION}:{ACCOUNT}:{P}-dlq"}])
@@ -333,6 +334,22 @@ def subscriptions(t: dict):
         except lam.exceptions.ResourceConflictException:
             pass
         sns.subscribe(TopicArn=t[k], Protocol="lambda", Endpoint=arn_fn(f"{P}-recorder"))
+
+
+def live_topic_policy(t: dict, sender_role_arn: str) -> dict:
+    """The live channel refuses sns:Publish from every principal except the sender's role, account administrators
+    included. The IAM denies on the agent's roles say what those roles cannot do; this says, at the resource, that
+    nothing else can publish either. Checked by evals/permissions.py."""
+    policy = {"Version": "2012-10-17", "Id": "countersign-live", "Statement": [
+        {"Sid": "OwnerManages", "Effect": "Allow", "Principal": {"AWS": f"arn:aws:iam::{ACCOUNT}:root"},
+         "Action": ["sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:Subscribe", "sns:ListSubscriptionsByTopic",
+                    "sns:Publish"], "Resource": t["live"]},
+        {"Sid": "OnlyTheSenderPublishes", "Effect": "Deny", "Principal": "*", "Action": "sns:Publish",
+         "Resource": t["live"], "Condition": {"ArnNotEquals": {"aws:PrincipalArn": sender_role_arn}}},
+    ]}
+    sns.set_topic_attributes(TopicArn=t["live"], AttributeName="Policy", AttributeValue=json.dumps(policy))
+    log("live topic policy: only", sender_role_arn.split("/")[-1], "may publish")
+    return policy
 
 
 def state_machine(r: dict) -> str:
@@ -611,6 +628,8 @@ def main(argv):
     if step == "obs":
         import observability
         return observability.apply()
+    if step == "policy":
+        return live_topic_policy(st["topics"], state()["roles"]["sender"])
     if step == "agent":
         r = roles(st["topics"], st)
         lambdas(z, r, st["topics"], st)
@@ -621,6 +640,7 @@ def main(argv):
     r = roles(t, st)
     lambdas(z, r, t, state())
     subscriptions(t)
+    live_topic_policy(t, r["sender"])
     state_machine(r)
     agent_guardrail()
     gw = gateway(r)

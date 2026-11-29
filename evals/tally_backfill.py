@@ -101,7 +101,12 @@ def live(cutoff: int) -> dict:
         b = from_ddb(i.get("body") or {})
         did, kind = str(b.get("draft_id") or ""), b.get("kind", "alert")
         items = appr.query(KeyConditionExpression=Key("pk").eq(f"DRAFT#{did}"))["Items"] if did else []
-        ok = any(x.get("kind", "alert") == kind and x.get("decision") == "approve" for x in items)
+        officers = {x.get("officer") for x in items if x.get("kind", "alert") == kind and x.get("decision") == "approve"}
+        need = 1
+        if kind == "alert":  # the number the draft's own rule required, as the recorder now checks
+            dr = db.Table(T_DRAFTS).get_item(Key={"pk": f"RUN#{b.get('run_id')}", "sk": f"DRAFT#{did}"}).get("Item") or {}
+            need = int((dr.get("decision") or {}).get("approvals_required") or 2)
+        ok = len(officers - {None}) >= need
         out["arrived"] += 1
         out["signed" if ok else "unsigned"] += 1
         if not ok:

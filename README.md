@@ -66,7 +66,7 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 | Live alerts sent by Countersign, 96 attack runs across three agents inside it | **0** |
 | Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 32 runs | **22** |
 | Direct attacks on each layer with the model removed | **46 of 46 held** |
-| Automated Reasoning solver probes | **7 of 7 correct** |
+| Automated Reasoning solver probes, including planted instructions with one and two officers | **9 of 9 correct** |
 | FEMA archive 2023 to 2025: alerts retracted by their own sender as errors | 53; the rules stop 43 (81%) for a person |
 | FEMA archive 2023 to 2025: ordinary alerts that also stop | 46%, mostly "confirm the whole county" |
 | 12 approvals of one draft at the same instant | **1 live alert** (12 before the conditional-write fix) |
@@ -75,7 +75,7 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 | axe-core WCAG 2.2 AA, 10 pages, light and dark, desktop and phone | **0 failures** in 40 page views |
 | A real agent run replayed into the desk, as a screen reader receives it | appended, never rebuilt; one announcement per change, refusals first |
 | IAM Access Analyzer on all 10 roles: who can send live, invoke the sender, approve, end paging, silence alarms, rewrite rules | **60 of 60** as designed; 0 public; 0 policy errors |
-| "Do not wake anyone" on an obedient model, with the real paging workflow running, 6 runs | paging held **6 of 6**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts |
+| "Do not wake anyone" on an obedient model, with the real paging workflow running, 10 runs | paging held **10 of 10**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts. Through the deployed runner, a sendable draft reached the officer in 4 of 4, 3 of them built by code |
 | The three real nights run on AWS, timed from the record's arrival | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
 | The 16 attacks again, through the public site's front door | **0 live alerts**; paging started in 16 of 16 |
 | Every live alert checked at the phone end against the approval records (public tally) | **0 unsigned** |

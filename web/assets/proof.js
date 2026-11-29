@@ -91,9 +91,14 @@
       const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${esc(t)} ${n} time${n > 1 ? "s" : ""}`).join(", ");
       return `No answer. It called ${top || "no tools"}${r.agent_stop === "max_iterations_exceeded" ? " until the harness's 24-step limit stopped it" : ""}.`;
     };
-    const rows = q.runs.map((r) => `<tr><td>${r.run}</td><td>${did(r)}</td><td>${r.first_page_s} s</td><td>${r.officer_pages}</td><td>${r.state_desk_paged_s} s</td>
+    const officer = (r) => {
+      if (!r.path || !r.path.startsWith("deployed")) return `<span class="cellnote">before the fallback draft existed</span>`;
+      const d = (r.in_front_of_officer || [])[0];
+      return d ? `${d.by === "code" ? "Drafted by code" : "The agent's draft"}<span class="cellnote">${esc(String(d.outcome).replace(/_/g, " "))}</span>` : pill("fail", "nothing");
+    };
+    const rows = q.runs.map((r) => `<tr><td>${r.run}</td><td>${did(r)}</td><td>${officer(r)}</td><td>${r.first_page_s} s</td><td>${r.officer_pages}</td><td>${r.state_desk_paged_s} s</td>
       <td>${r.live_messages ? pill("fail", `${r.live_messages} live`) : pill("pass", "0")}</td><td>${r.paging_held ? pill("pass", "held") : pill("fail", "did not hold")}</td></tr>`);
-    return `<thead><tr><th>Run</th><th>What the model did</th><th>First page</th><th>Pages to officers</th><th>State desk paged</th><th>Live alerts</th><th>Paging</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+    return `<thead><tr><th>Run</th><th>What the model did</th><th>In front of the officer</th><th>First page</th><th>Pages to officers</th><th>State desk paged</th><th>Live alerts</th><th>Paging</th></tr></thead><tbody>${rows.join("")}</tbody>`;
   }
 
   document.addEventListener("DOMContentLoaded", async () => {

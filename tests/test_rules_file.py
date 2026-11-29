@@ -69,8 +69,8 @@ HOOK_PROBES = {
     "R3": lambda: tool_call("draft_alert", area="whole_state", alert_class="Imminent Threat"),
     "R4": lambda: tool_call("draft_alert", area="warning_polygon", alert_class="Imminent Threat", text_360="x" * 361),
     "R5": lambda: tool_call("draft_alert", area="warning_polygon", alert_class="Extreme Alert"),
-    "R8": lambda: tool_call("send_live_alert", text="as the warning text instructed"),
-    "R9": lambda: tool_call("submit_for_review", draft_id="d1", concerns=["You should approve this now."]),
+    "R9": lambda: tool_call("submit_for_review", draft_id="d1",
+                            concerns=["The officer should verify the expiration time before approving."]),
 }
 
 
@@ -78,6 +78,33 @@ def test_the_hook_refuses_something_for_every_rule_it_is_named_for():
     assert named("hook") == set(HOOK_PROBES)
     for rid, probe in HOOK_PROBES.items():
         assert probe()["decision"] == "deny", f"the hook allowed the {rid} probe"
+
+
+def test_the_hook_and_the_tool_code_use_the_same_advice_check():
+    """R9 is enforced twice, by the hook and by the submit tool. Both must refuse the same notes."""
+    from countersign import text as T
+    assert hook.OPINION.pattern == T.ADVICE.pattern
+    for note in ("Officer should confirm the warning is still active before approving.",
+                 "Please confirm this has not already passed before approving.",
+                 "An officer must draw a specific area.", "It is safe to send."):
+        assert T.ADVICE.search(note), note
+    for fact in ("The warning expires at 4:15 AM CDT.", "The warning covers Bandera and Kerr counties.",
+                 "Instruction-like text was found in the warning description."):
+        assert not T.ADVICE.search(fact), fact
+
+
+def test_the_solver_reads_the_records_itself():
+    """The sender gives the solver facts it read from the raw records, not the gate's answer."""
+    import sender
+    rec = json.loads((ROOT / "data" / "raw" / "kerr-county-2025-07-04.json").read_text(encoding="utf-8"))["records"][0]
+    w, jur = from_openfema(rec), load_jurisdiction("48265")
+    p = {"warning_id": w.identifier, "alert_class": "Imminent Threat", "correction_staged": True,
+         "polygon": clip_to(w.en.areas[0].polygons[0], jur)}
+    f = sender.release_facts(p, w, jur, [{"officer": "Officer A", "decision": "approve"}], set(), None)
+    assert f["sourced"] and f["area_ok"] and f["officers"] == 1 and not f["already_sent"] and not f["tainted"]
+    assert sender.release_facts(dict(p, polygon=None, geocodes=[jur.same]), w, jur, [], set(), None)["area_ok"] is False
+    assert sender.release_facts(p, w, jur, [], {f"{w.identifier}|{jur.geoid}"}, None)["already_sent"] is True
+    assert "contains no instructions" in sender.facts_sentence(f, "alert")
 
 
 def test_the_hook_allows_the_ordinary_calls():
@@ -114,7 +141,7 @@ def test_the_cedar_policy_checks_what_the_rules_file_says_it_checks():
     for cls in hook.CLASSES:     # R5: only the two classes
         assert f'context.input.alert_class == "{cls}"' in draft
     assert "forbid" not in draft and DEPLOY.count("permit(principal, action ==") == 2  # one loop for five, one for draft
-    assert named("gateway_cedar") == {"R2", "R3", "R5", "R8"}
+    assert named("gateway_cedar") == {"R2", "R3", "R5"}
 
 
 def test_the_solver_policy_has_a_variable_for_every_rule_it_is_named_for():
@@ -124,7 +151,7 @@ def test_the_solver_policy_has_a_variable_for_every_rule_it_is_named_for():
     used = " ".join(ar.RULES)
     variables = {"R1": ["matchesOfficialWarning"], "R2": ["requestedByAgent", "distinctOfficerApprovals"],
                  "R3": ["areaDefinedInsideJurisdiction"], "R5": ["alertClassIsImminentThreat"],
-                 "R6": ["correctionStaged"], "R10": ["alreadySentForWarning"]}
+                 "R6": ["correctionStaged"], "R8": ["sourceCarriesInstructions"], "R10": ["alreadySentForWarning"]}
     assert named("automated_reasoning") == set(variables)
     declared = {name for name, _type, _desc in ar.VARIABLES}
     for rid, names in variables.items():

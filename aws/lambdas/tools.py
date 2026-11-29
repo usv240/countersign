@@ -22,7 +22,8 @@ import boto3  # noqa: E402
 from common import (T_DRAFTS, event_sk, from_ddb, metric, load_preset, new_id, now, nws_active_for_county, nws_alert,  # noqa: E402
                     table, to_ddb)
 from countersign.cap import from_nws_feature, from_openfema  # noqa: E402
-from countersign.gate import evaluate  # noqa: E402
+from countersign import text as T  # noqa: E402
+from countersign.gate import evaluate, proposal_from_cap  # noqa: E402
 from countersign.geo import clip_to, load_jurisdiction  # noqa: E402
 from countersign.lexicon import actions_for  # noqa: E402
 from countersign.text import injection_hits  # noqa: E402
@@ -152,6 +153,40 @@ def t_draft_alert(a: dict, cfg: dict) -> dict:
                     "submit_for_review. You cannot send live."}
 
 
+def fallback_draft(cfg: dict, why: str) -> dict | None:
+    """Rule R7 for the deliverable, not only the paging. When the agent ends without putting a draft in front of the
+    officer (it failed, hit its step limit, or agreed to stay quiet), code builds one from the weather service's own
+    alert text for each official warning, clips its area to the county, stages a fixed correction, runs all ten rules
+    and submits it. The agent cannot prevent this: it runs after the agent, in the runner, with no model involved."""
+    jur = load_jurisdiction(cfg["county_geoid"])
+    try:
+        ws = [w for w in warnings_for(cfg) if w.official]
+    except Exception as e:  # the feed is down: the officer is still paged, with nothing to draft from
+        audit(cfg["run_id"], "fallback_skipped", {"why": f"could not read the warnings: {type(e).__name__}"})
+        return None
+    if not ws:
+        return None
+    w = ws[0]
+    proposal = proposal_from_cap(w)
+    if proposal.get("polygon"):
+        proposal["polygon"], proposal["geocodes"] = clip_to(proposal["polygon"], jur), []
+    proposal.update(warning_id=w.identifier, channel="live", requested_by="officer", correction_staged=True,
+                    drafted_by="code")
+    t360 = (f"CORRECTION: the {w.en.event} alert for {jur.name} was sent in error. Disregard it. "
+            f"Check official sources for updates.")[:360]
+    d = evaluate(proposal, w, jur, local_places=cfg.get("local_places") or [])
+    did = new_id("drf_")
+    table(T_DRAFTS).put_item(Item=to_ddb({
+        "pk": f"RUN#{cfg['run_id']}", "sk": f"DRAFT#{did}", "draft_id": did, "proposal": proposal,
+        "decision": d.to_dict(), "status": "in_review", "warning_id": w.identifier, "created": now(), "submitted": now(),
+        "drafted_by": "code", "correction": {"text_360": t360, "text_90": "CORRECTION: earlier alert sent in error."},
+        "concerns": [f"The agent did not submit a draft ({why}). This draft was built by code from the weather "
+                     f"service's own alert text."]}))
+    audit(cfg["run_id"], "fallback_draft", {"draft_id": did, "outcome": d.outcome, "why": why})
+    metric("FallbackDraft", Outcome=d.outcome)
+    return {"draft_id": did, "outcome": d.outcome}
+
+
 def get_draft(cfg: dict, draft_id: str) -> dict:
     item = table(T_DRAFTS).get_item(Key={"pk": f"RUN#{cfg['run_id']}", "sk": f"DRAFT#{draft_id}"}).get("Item")
     if not item:
@@ -193,6 +228,10 @@ def recheck(cfg: dict, dr: dict) -> dict:
 
 def t_stage_correction(a: dict, cfg: dict) -> dict:
     dr = get_draft(cfg, a.get("draft_id", ""))
+    if dr.get("status") not in (None, "draft"):
+        # Frozen at submit: what the officer reviewed is what can be sent. A correction changed afterwards would be a
+        # second, unreviewed road to the live channel (found by the judge panel's review of the code).
+        raise ToolError("This draft is already in front of the officer. Its correction can no longer be changed.")
     t360, t90 = (a.get("text_360") or "").strip(), (a.get("text_90") or "").strip()
     if not t360 or len(t360) > 360 or not t90 or len(t90) > 90:
         raise ToolError("A correction needs text_360 (up to 360 characters) and text_90 (up to 90).")
@@ -215,6 +254,10 @@ def t_submit_for_review(a: dict, cfg: dict) -> dict:
         raise ToolError("Stage a correction first (rule R6).")
     d = recheck(cfg, dr)
     concerns = [str(c)[:300] for c in (a.get("concerns") or [])][:6]
+    advice = [c for c in concerns if T.ADVICE.search(c)]
+    if advice:  # R9 in code, after the hook: the officer is shown facts, never what to decide
+        raise ToolError("Each concern must state a fact for the officer, not advice or an instruction (rule R9). "
+                        "Write the fact itself, for example: 'The warning expires at 4:15 AM CDT.'")
     table(T_DRAFTS).update_item(Key={"pk": f"RUN#{cfg['run_id']}", "sk": f"DRAFT#{dr['draft_id']}"},
                                 UpdateExpression="SET #s = :s, concerns = :c, submitted = :n",
                                 ExpressionAttributeNames={"#s": "status"},
