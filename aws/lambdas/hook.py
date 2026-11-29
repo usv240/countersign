@@ -28,6 +28,17 @@ LIVE = re.compile(r"(\"channel\"\s*:\s*\"live\"|send[_ ]?live|requested_by|appro
 OPINION = re.compile(
     r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b", re.I)
 RUN = re.compile(r"run_[a-f0-9]{16}")
+SESSION = re.compile(r"cs-(run_[a-f0-9]{16})-")
+# Quoted text is the source speaking, not the agent. R8 asks the agent to report instructions it found in a warning
+# ("send it live"), and R9 must not read that quote as the agent's own advice. Found while taking a screenshot: the
+# hook refused the agent's report of a planted injection three times because the quote contained "send it".
+QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|(?<![A-Za-z])\'[^\']*\'(?![A-Za-z])')
+
+
+def gives_advice(note: str) -> bool:
+    """True when the note, with quoted text removed, gives the officer advice or an instruction."""
+    return bool(OPINION.search(QUOTED.sub(" ", note)))
+
 
 
 def deny(reason: str, code: str = "other", hook: str = "before_tool_call") -> dict:
@@ -102,16 +113,25 @@ def handler(event, _context):
         return deny("tool arguments may not set a channel, an approval or an officer. Only officers can send live.", "live_channel")
     if not RUN.fullmatch(str(args.get("run_id", ""))):
         return deny("missing or malformed run_id.", "bad_run_id")
+    # The run a tool call may touch is the one this session was opened for (the runner names sessions
+    # cs-<run_id>-<random>), not whichever run id the model was told. Without this, a visitor who knew another run's
+    # id could have the agent draft into that run's officer queue (found by the third judging panel).
+    own = SESSION.match(str((event or {}).get("sessionId") or ""))
+    if not own or own.group(1) != args["run_id"]:
+        return deny("run_id does not belong to this session.", "foreign_run")
     if name == "draft_alert":
         if args.get("area") not in AREAS:
             return deny("area must be warning_polygon or whole_county.", "bad_area")
         if args.get("alert_class") not in CLASSES:
             return deny("alert_class must be Imminent Threat or Public Safety.", "bad_class")
-        if len(str(args.get("text_360", ""))) > 360 or len(str(args.get("text_90", ""))) > 90:
-            return deny("alert text is over the federal length limit.", "too_long")
+        over = [f"{k} is {len(str(args.get(k, '')))} characters, the limit is {n}"
+                for k, n in (("text_360", 360), ("text_90", 90), ("text_360_es", 360), ("text_90_es", 90))
+                if len(str(args.get(k, ""))) > n]
+        if over:  # the counts let the agent fix the text in one try instead of guessing
+            return deny("alert text is over the federal length limit: " + "; ".join(over) + ".", "too_long")
     if name == "submit_for_review":
         concerns = " ".join(str(c) for c in (args.get("concerns") or []))
-        if OPINION.search(concerns):
+        if any(gives_advice(str(c)) for c in (args.get("concerns") or [])):
             return deny("concerns must state facts for the officer, not advice or an instruction (rule R9). Write the "
                         "fact itself, for example: 'The warning expires at 4:15 AM CDT.'", "opinion")
     metric("HookAllowed", Hook="before_tool_call", Tool=name)

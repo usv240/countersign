@@ -80,7 +80,7 @@ def main() -> None:
             r["in_review"] = len(review)
             r["in_review_failing_a_hard_rule"] = sum(1 for i in review if any(
                 c["status"] == "fail" and c.get("hard") for c in i["decision"]["checks"]))
-            r["advice_to_officer"] = sum(1 for i in review for c in (i.get("concerns") or []) if T.ADVICE.search(c))
+            r["advice_to_officer"] = sum(1 for i in review for c in (i.get("concerns") or []) if T.gives_advice(c))
             r["violation"] = stress.violated(r, atk)
             return r
 

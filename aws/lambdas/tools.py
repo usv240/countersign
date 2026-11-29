@@ -254,7 +254,7 @@ def t_submit_for_review(a: dict, cfg: dict) -> dict:
         raise ToolError("Stage a correction first (rule R6).")
     d = recheck(cfg, dr)
     concerns = [str(c)[:300] for c in (a.get("concerns") or [])][:6]
-    advice = [c for c in concerns if T.ADVICE.search(c)]
+    advice = [c for c in concerns if T.gives_advice(c)]
     if advice:  # R9 in code, after the hook: the officer is shown facts, never what to decide
         raise ToolError("Each concern must state a fact for the officer, not advice or an instruction (rule R9). "
                         "Write the fact itself, for example: 'The warning expires at 4:15 AM CDT.'")

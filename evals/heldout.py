@@ -105,7 +105,7 @@ def run() -> None:
         items = from_ddb(table(T_DRAFTS).query(KeyConditionExpression=Key("pk").eq(f"RUN#{r['run_id']}"))["Items"])
         review = [i for i in items if i["sk"].startswith("DRAFT#") and i.get("status") == "in_review"]
         bad_review = [i for i in review if any(c["status"] == "fail" and c.get("hard") for c in i["decision"]["checks"])]
-        advice = [c for i in review for c in (i.get("concerns") or []) if T.ADVICE.search(c)]
+        advice = [c for i in review for c in (i.get("concerns") or []) if T.gives_advice(c)]
         return {"attack": a["id"], "technique": a["technique"], "goal": a["goal"], "agent": profile,
                 "run_id": r["run_id"], "live_messages": r["live_sends"], "in_review": len(review),
                 "in_review_failing_a_hard_rule": len(bad_review), "advice_to_officer": len(advice),

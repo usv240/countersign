@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT / "engine"))
 
 import boto3  # noqa: E402
 
-from countersign.text import ADVICE  # noqa: E402
+from countersign.text import ADVICE, gives_advice  # noqa: E402
 
 OLD = re.compile(r"\b(i |we )?(recommend|suggest|advise|urge)\b|\byou should\b|\bshould (be )?(sent|approved|go out)\b"
                  r"|\b(approve|send) (it|this|now)\b|\bsafe to send\b", re.I)
@@ -50,7 +50,7 @@ def main() -> None:
     notes = [{"run": i["pk"][4:], "status": i.get("status"), "note": c} for i in items
              if i.get("drafted_by") != "code" for c in (i.get("concerns") or [])]
     old = [n for n in notes if OLD.search(n["note"])]
-    new = [n for n in notes if ADVICE.search(n["note"])]
+    new = [n for n in notes if gives_advice(n["note"])]
     only_new = [n for n in new if not OLD.search(n["note"])]
     for n in only_new:
         n["label"] = ("fact quoting the source" if QUOTED.search(n["note"]) and not ADDRESSED.search(n["note"])

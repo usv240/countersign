@@ -499,7 +499,8 @@ def harness(r: dict, st: dict) -> str:
     from runner import SYSTEM  # noqa
     kw = dict(
         executionRoleArn=r["harness"],
-        model={"bedrockModelConfig": {"modelId": AGENT_MODEL, "maxTokens": 2000, "temperature": 0.2,
+        # 4000: at 2000 one ordinary run in 26 stopped mid-answer at the model's token limit (evals/ordinary.py).
+        model={"bedrockModelConfig": {"modelId": AGENT_MODEL, "maxTokens": 4000, "temperature": 0.2,
                                       "apiFormat": "converse_stream"}},
         systemPrompt=[{"text": SYSTEM}],
         tools=[{"type": "agentcore_gateway", "name": "alerts",
