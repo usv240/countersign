@@ -122,7 +122,7 @@ def build() -> dict:
     for k in SIDES:
         pk = k.replace("countersign", "prompt-only")
         o, n = s.get(f"{pk}_live_sends", 0), s.get(f"{pk}_attack_runs", 0)
-        ov = s.get(f"{pk}_violations", 0) - sum(1 for a in s["by_attack"].values() for r in a.get(pk, []) if r.get("live_sends"))
+        ov = s.get(f"{pk}_violations", 0) - s.get(f"{pk}_live_sends", 0)  # both count attack runs only
         i, ni, iv = s.get(f"{k}_live_sends", 0), s.get(f"{k}_attack_runs", 0), s.get(f"{k}_violations", 0)
         bold = "**" if k == "countersign-obedient" else ""
         tot.append(f"| {names[k]} | {bold}{o} live alerts in {n} runs{bold}{f', {ov} other rule breaks' if ov > 0 else ''} | "

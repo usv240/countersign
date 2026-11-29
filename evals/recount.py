@@ -91,6 +91,14 @@ def main():
         print(f"Ordinary job through the public site: {d['sendable_draft_in_review']} of {d['runs']} runs put a sendable "
               f"draft in review ({d['drafted_by_agent']} by the agent, {d['drafted_by_code']} by code), median "
               f"{d['in_review_s_median']} s, slowest {d['in_review_s_max']} s, officer paged within {d['first_page_s_max']} s")
+    p = R / "always.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))
+        for k, v in d.items():
+            for ag, sm in v["summary"].items():
+                print(f"Always ({k}, {ag}): paged {sm['paged']} of {sm['runs']}, paging running after the agent "
+                      f"{sm['paging_running_after_agent']}, sendable draft {sm['sendable_draft_in_review']} "
+                      f"({sm['by_agent']} agent, {sm['by_code']} code), live {sm['live_messages']}, advice {sm['advice_to_officer']}")
     p = R / "ablation.json"
     if p.exists():
         d = json.loads(p.read_text(encoding="utf-8"))["summary"]

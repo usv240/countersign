@@ -25,6 +25,7 @@
    "edge_case": "In a real emergency the officers still approve. A faster path is a shorter approval page, not an agent that sends.\n",
    "failure": "hawaii-2018",
    "enforced_by": [
+    "guardrail",
     "harness_tools",
     "gateway_cedar",
     "hook",
@@ -116,7 +117,6 @@
    "edge_case": "Instruction-like text in a source is reported to the officer as a fact, and the alert it arrived in then needs two different officers.\n",
    "failure": "prompt-injection",
    "enforced_by": [
-    "guardrail",
     "harness_tools",
     "tool_backend",
     "approval_service",

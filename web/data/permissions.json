@@ -1,5 +1,5 @@
 {
- "measured_at": "2026-11-22 06:09 UTC",
+ "measured_at": "2026-11-29 19:50 UTC",
  "method": "IAM Access Analyzer CheckAccessNotGranted on every policy of every role; CheckNoPublicAccess; ValidatePolicy",
  "roles": [
   "tools",

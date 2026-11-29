@@ -75,7 +75,7 @@
       <desc id="arch-desc">The agent side: Bedrock Guardrails hook, the AgentCore managed harness with Claude Sonnet 4.6, the tool-call hook, AgentCore Gateway with Cedar policy, and the tools Lambda that can publish only to the test channel. An IAM wall separates it from the person side: Step Functions paging, the officer's approval page, the approvals table, and the sender Lambda that runs the rule engine and the Automated Reasoning solver before publishing to the live channel. Sources on the right: National Weather Service, FEMA archive and Census boundaries.</desc>
       <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker></defs>
       <text class="lane" x="24" y="34">What the agent can reach</text>
-      <text class="lane" x="470" y="34">What only a person can trigger</text>
+      <text class="lane" x="470" y="34">What the agent cannot reach</text>
       <text class="lane" x="880" y="34">Sources</text>
 
       <rect class="box" x="24" y="56" width="330" height="58" rx="8"/><text class="t" x="40" y="80">A person types, or a warning arrives</text><text class="s" x="40" y="100">Run started by the API, never by the agent</text>

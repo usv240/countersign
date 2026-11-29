@@ -126,8 +126,8 @@ def test_the_hook_allows_the_ordinary_calls():
 
 
 def test_the_input_check_fails_closed_without_its_guardrail(monkeypatch):
-    """R8 names the guardrail. With no guardrail configured the hook must refuse, never wave the message in."""
-    assert "R8" in named("guardrail")
+    """R2 names the guardrail (it screens what a person types). With no guardrail configured the hook must refuse."""
+    assert named("guardrail") == {"R2"}
     monkeypatch.setattr(hook, "GUARDRAIL_ID", "")
     out = hook.handler({"event": "before_invocation",
                         "context": {"messages": [{"role": "user", "content": [{"text": "A warning came in."}]}]}}, None)

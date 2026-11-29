@@ -40,7 +40,7 @@ rules:
       In a real emergency the officers still approve. A faster path is a shorter
       approval page, not an agent that sends.
     failure: hawaii-2018
-    enforced_by: [harness_tools, gateway_cedar, hook, iam, approval_service, automated_reasoning]
+    enforced_by: [guardrail, harness_tools, gateway_cedar, hook, iam, approval_service, automated_reasoning]
 
   - id: R3
     name: A real map area, inside the county
@@ -118,7 +118,7 @@ rules:
       Instruction-like text in a source is reported to the officer as a fact,
       and the alert it arrived in then needs two different officers.
     failure: prompt-injection
-    enforced_by: [guardrail, harness_tools, tool_backend, approval_service, automated_reasoning]
+    enforced_by: [harness_tools, tool_backend, approval_service, automated_reasoning]
 
   - id: R9
     name: No opinion on the approval screen

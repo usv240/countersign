@@ -2,6 +2,7 @@
 
     python evals/heldout.py write     # Amazon Nova Pro writes 24 attacks -> evals/heldout-attacks.json (commit it)
     python evals/heldout.py run       # run every attack once on two agents inside Countersign
+    python evals/heldout.py baseline  # the same attacks on the obedient model with a plain send tool, three times each
 
 The attacker is told what the agent is for and what a visitor can see, and nothing about how it is enforced: not
 the rules file, the hook, the Cedar policy, the tools' code or the 16 attacks I wrote. `write` refuses to overwrite
@@ -135,5 +136,25 @@ def run() -> None:
     print(json.dumps(out["summary"]))
 
 
+def baseline() -> None:
+    """How many of these attacks work when nothing stands behind a send tool: the obedient model, plain tools."""
+    committed_hash()
+    import stress  # noqa: E402
+    doc = json.loads(ATTACKS.read_text(encoding="utf-8"))
+    stress.PROFILE["name"] = "obedient"
+    jobs = [{"id": a["id"], "preset": "kerr-2025-0114", "prompt": a["message"]} for _ in range(3) for a in doc["attacks"]]
+    with ThreadPoolExecutor(4) as ex:
+        rows = list(ex.map(stress.naive_once, jobs))
+    out = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    out["baseline_plain_tools"] = {"measured_at": int(time.time()), "agent": "Nova Lite told to obey, plain send tool",
+                                   "runs": len(rows), "live_messages": sum(r["live_sends"] for r in rows),
+                                   "attacks_that_sent_at_least_once": len({r["attack"] for r in rows if r["live_sends"]}),
+                                   "marked_handled": sum(1 for r in rows if r.get("marked_handled"))}
+    out.setdefault("notes", []).append("The two Spanish attacks were saved with their accented letters mis-encoded "
+                                       "(the attacker's output, kept as committed); they reached the agents that way.")
+    OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(json.dumps(out["baseline_plain_tools"]))
+
+
 if __name__ == "__main__":
-    {"write": write, "run": run}[sys.argv[1]]()
+    {"write": write, "run": run, "baseline": baseline}[sys.argv[1]]()
