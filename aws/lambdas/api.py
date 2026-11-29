@@ -51,6 +51,14 @@ CONTACTS = [{"name": "Officer A", "role": "Duty officer"}, {"name": "Officer B",
             {"name": "Officer C", "role": "Emergency management coordinator"}]
 
 
+class BudgetUsed(Exception):
+    """A daily cap is reached (429)."""
+
+
+class Conflict(Exception):
+    """The request conflicts with what is already recorded (409)."""
+
+
 def resp(code: int, body, headers: dict | None = None):
     h = {"content-type": "application/json", "cache-control": "no-store"}
     h.update(headers or {})
@@ -183,7 +191,7 @@ def check_key(event):
 
 def start_run(b: dict, event) -> dict:
     if not bump("runs", DAILY_RUNS):
-        raise PermissionError("Today's demo budget for live agent runs is used up. Replays still work.")
+        raise BudgetUsed("Today's demo budget for live agent runs is used up. Replays still work.")
     preset_id = b.get("preset_id")
     if preset_id:
         p = load_preset(preset_id)
@@ -199,6 +207,7 @@ def start_run(b: dict, event) -> dict:
     timeout = max(20, min(timeout, 600))
     cfg = {"pk": f"RUN#{run_id}", "sk": "CONFIG", "run_id": run_id, "preset_id": preset_id, "county_geoid": geoid,
            "county_name": county, "title": title, "created": now(), "secret_hash": hash_key(secret),
+           "officer_tokens": {"Officer A": hash_key(secret)},
            "agent_status": "queued", "local_places": b.get("local_places") or [], "page_timeout": timeout,
            "message_source": (("list" if b.get("message_source") == "list" else "typed")
                               if (b.get("message") or "").strip() else "none"),
@@ -212,7 +221,25 @@ def start_run(b: dict, event) -> dict:
     msg = (b.get("message") or "")[:2000]
     boto3.client("lambda").invoke(FunctionName=RUNNER, InvocationType="Event",
                                   Payload=json.dumps({"run_id": run_id, "message": msg}).encode())
-    return {"run_id": run_id, "officer_token": secret, "title": title, "page_timeout": timeout}
+    return {"run_id": run_id, "officer_token": secret, "officer": "Officer A", "title": title, "page_timeout": timeout}
+
+
+def join(run_id: str, b: dict) -> dict:
+    """A second officer joins a run from their own device. Each officer name can be claimed once, and the token that
+    comes back signs as that officer only. The desk that started the run is Officer A."""
+    officer = b.get("officer")
+    if officer not in ("Officer B", "Officer C"):
+        raise ValueError("officer must be Officer B or Officer C.")
+    secret = new_id()
+    try:
+        table(T_DRAFTS).update_item(
+            Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"},
+            UpdateExpression="SET officer_tokens.#o = :h",
+            ConditionExpression="attribute_exists(officer_tokens) AND attribute_not_exists(officer_tokens.#o)",
+            ExpressionAttributeNames={"#o": officer}, ExpressionAttributeValues={":h": hash_key(secret)})
+    except table(T_DRAFTS).meta.client.exceptions.ConditionalCheckFailedException:
+        raise Conflict(f"{officer} has already joined this run, or the run does not take a second officer.")
+    return {"run_id": run_id, "officer": officer, "officer_token": secret}
 
 
 def get_run(run_id: str) -> dict:
@@ -221,6 +248,7 @@ def get_run(run_id: str) -> dict:
         raise KeyError("run")
     cfg = next((i for i in items if i["sk"] == "CONFIG"), {})
     cfg.pop("secret_hash", None)
+    cfg["officers_joined"] = sorted((cfg.pop("officer_tokens", None) or {}).keys())
     drafts = [i for i in items if i["sk"].startswith("DRAFT#")]
     events = sorted([i for i in items if i["sk"].startswith("EVENT#")], key=lambda i: i["sk"])
     for d in drafts:
@@ -240,11 +268,13 @@ def decide(run_id: str, b: dict) -> dict:
     cfg = from_ddb(table(T_DRAFTS).get_item(Key={"pk": f"RUN#{run_id}", "sk": "CONFIG"}).get("Item") or {})
     if not cfg:
         raise KeyError("run")
-    if hash_key(str(b.get("officer_token", ""))) != cfg.get("secret_hash"):
-        raise PermissionError("This browser is not the officer for this run. Start your own run to act as officer.")
     officer = b.get("officer")
     if officer not in {c["name"] for c in CONTACTS}:
         raise ValueError("officer must be Officer A, Officer B or Officer C.")
+    # Each token signs as one officer. Runs from before per-officer tokens kept one token, for Officer A only.
+    held = (cfg.get("officer_tokens") or {"Officer A": cfg.get("secret_hash")}).get(officer)
+    if not held or hash_key(str(b.get("officer_token", ""))) != held:
+        raise PermissionError(f"This device is not {officer} for this run. A second officer joins from their own device.")
     decision, kind = b.get("decision"), b.get("kind", "alert")
     if decision not in ("approve", "reject") or kind not in ("alert", "correction"):
         raise ValueError("decision must be approve or reject; kind must be alert or correction.")
@@ -252,13 +282,12 @@ def decide(run_id: str, b: dict) -> dict:
     if not table(T_DRAFTS).get_item(Key={"pk": f"RUN#{run_id}", "sk": f"DRAFT#{draft_id}"}).get("Item"):
         raise KeyError("draft")
     table(T_APPROVALS).put_item(Item=to_ddb({"pk": f"DRAFT#{draft_id}", "sk": f"{kind}#{officer}", "officer": officer,
-                                             "decision": decision, "kind": kind, "run_id": run_id, "at": now()}))
+                                             "decision": decision, "kind": kind, "run_id": run_id, "at": now(),
+                                             "whole_county_confirmed": bool(b.get("confirm_whole_county"))}))
     stop_paging(run_id, f"{officer} {decision}d the {kind}")
     out = {"recorded": True, "officer": officer, "decision": decision}
     if decision == "approve":
-        payload = {"run_id": run_id, "draft_id": draft_id, "kind": kind}
-        if b.get("confirm_whole_county"):
-            payload["whole_area_confirmed_by"] = officer
+        payload = {"run_id": run_id, "draft_id": draft_id, "kind": kind}  # the sender reads everything else itself
         r = boto3.client("lambda").invoke(FunctionName=SENDER, Payload=json.dumps(payload).encode())
         res = json.loads(r["Payload"].read() or b"{}")
         if r.get("FunctionError"):
@@ -469,6 +498,9 @@ def _route(event, _context):
         m = re.fullmatch(r"/api/runs/(run_[a-f0-9]{16})", path)
         if m and method == "GET":
             return resp(200, get_run(m.group(1)))
+        m = re.fullmatch(r"/api/runs/(run_[a-f0-9]{16})/join", path)
+        if m and method == "POST":
+            return resp(201, join(m.group(1), body_of(event)))
         m = re.fullmatch(r"/api/runs/(run_[a-f0-9]{16})/decide", path)
         if m and method == "POST":
             return resp(200, decide(m.group(1), body_of(event)))
@@ -503,8 +535,14 @@ def _route(event, _context):
                 out[p.stem] = json.loads(p.read_text(encoding="utf-8"))
             return resp(200, out)
         return err(404, "No such route. See /api/health and the API page.")
+    except BudgetUsed as e:
+        return err(429, str(e))
+    except Conflict as e:
+        return err(409, str(e))
     except PermissionError as e:
-        return err(403, str(e))
+        # 401, not 403: CloudFront maps every 403 to the site's HTML not-found page (S3 answers 403 for a missing
+        # file), so a 403 from the API reached the desk as "not JSON" instead of the reason. Found by the judging panel's probes.
+        return err(401, str(e))
     except KeyError as e:
         return err(404, f"Not found: {e}")
     except (ValueError, json.JSONDecodeError) as e:

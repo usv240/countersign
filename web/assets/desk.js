@@ -36,8 +36,13 @@
   const headOf = (html) => { const d = document.createElement("div"); d.innerHTML = html; const b = d.querySelector("b"); return b ? b.textContent.trim() : ""; };
   const OFFICERS = [["Officer A", "Duty officer"], ["Officer B", "Deputy coordinator"], ["Officer C", "Emergency management coordinator"]];
 
+  /* Each device holds the tokens of the officers it signs as, per run. Older runs stored one token, for Officer A. */
   function tokens() { try { return JSON.parse(localStorage.getItem("cs-officer") || "{}"); } catch (e) { return {}; } }
-  function saveToken(id, t) { try { const all = tokens(); all[id] = t; localStorage.setItem("cs-officer", JSON.stringify(all)); } catch (e) { /* ignore */ } }
+  function held(id) { const t = tokens()[id]; return !t ? {} : typeof t === "string" ? { "Officer A": t } : t; }
+  function saveToken(id, officer, t) {
+    try { const all = tokens(); all[id] = { ...held(id), [officer]: t }; localStorage.setItem("cs-officer", JSON.stringify(all)); } catch (e) { /* ignore */ }
+  }
+  let mineOf = {};
 
   function renderScenarios() {
     $("#scenarios").innerHTML = nights().map((n) => `<button class="scen" type="button" data-id="${esc(n.id)}" aria-pressed="${n.id === selected}">
@@ -85,7 +90,7 @@
       const body = { message, message_source: message && message === listPrompt.trim() ? "list" : "typed" };
       if (selected === "live") body.county_geoid = $("#county").value.trim(); else body.preset_id = selected;
       const r = await window.CS_api("/api/runs", { body });
-      runId = r.run_id; token = r.officer_token; saveToken(runId, token);
+      runId = r.run_id; token = r.officer_token; saveToken(runId, "Officer A", token); mineOf = held(runId);
       history.replaceState(null, "", `?run=${runId}`);
       seen = 0; lastDraftKey = ""; lastPage = ""; liveSeen = null; phoneKey.test = phoneKey.live = "";
       $("#transcript").innerHTML = `<div class="thinking"><span class="spinner"></span>The agent is starting. Sessions take a few seconds to open.</div>`;
@@ -204,7 +209,7 @@
     const p = d.proposal;
     const dec = sent && sentBy && sentBy.body.decision && sentBy.body.decision.checks ? sentBy.body.decision : d.decision;
     const solver = sent && sentBy ? (sentBy.body.automated_reasoning || {}).status : "";
-    const mine = !!token;
+    const mine = Object.keys(mineOf).length > 0;
     const whole = !p.polygon && (p.geocodes || []).length;
     const appr = (d.approvals || []).filter((a) => a.kind !== "correction");
     const geo = await geometry(run, d);
@@ -223,7 +228,7 @@
       ${solver ? `<p class="small muted" style="margin-top:8px">When it sent, the sender re-ran these rules on its own stored copy, and the Automated Reasoning solver returned <b>${esc(solver)}</b>.</p>` : ""}
       ${(d.concerns || []).length ? `<div class="quote-box" style="margin-top:12px"><b>Facts the agent flagged for you</b>${d.concerns.map(esc).join("<br>")}</div>` : ""}
       ${d.correction ? `<div class="quote-box" style="margin-top:12px"><b>Staged correction<button class="i" data-term="countersign"></button></b>${esc(d.correction.text_360)}</div>` : ""}
-      <div class="decide">${mine ? decideForm(d, whole, appr) : `<p class="muted small">Only the browser that started this run can act as its officer. Start your own run to decide.</p>`}</div>`;
+      <div class="decide">${mine ? decideForm(d, whole, appr) : `<p class="muted small">Only the device that started this run, or an officer who joined it, can sign. Start your own run to decide.</p>`}</div>`;
     A.map(body.querySelector("#review-map"), { county: geo && geo.jurisdiction, warnings: (geo && geo.warning) || [], area: p.polygon });
     window.CS_wire(body);
     body.querySelectorAll("[data-decide]").forEach((b) => b.addEventListener("click", () => decide(d, b.dataset.decide, b.dataset.kind || "alert")));
@@ -232,20 +237,46 @@
   function decideForm(d, whole, appr) {
     if (d.status === "sent") {
       return `<div class="outcome ok">Sent live. Signed by ${esc(appr.filter((a) => a.decision === "approve").map((a) => a.officer).join(" and "))}.</div>
-        <div class="field"><label for="off2">If it was wrong: send the staged correction</label><select id="officer">${OFFICERS.map(([n]) => `<option>${n}</option>`).join("")}</select></div>
+        <div class="field"><label for="officer">If it was wrong: send the staged correction</label><select id="officer">${Object.keys(mineOf).map((n) => `<option>${esc(n)}</option>`).join("")}</select></div>
         <button class="btn danger" data-decide="approve" data-kind="correction" type="button">Send the correction</button>`;
     }
     if (d.status === "corrected") return `<div class="outcome ok">The correction went out to the same area.</div>`;
-    return `<div class="field"><label for="officer">Sign as<button class="i" data-tip-title="Different people" data-tip="An unsourced alert needs two different officers. Signing twice as the same officer counts once."></button></label>
-        <select id="officer">${OFFICERS.map(([n, r]) => `<option value="${n}">${n}, ${r}</option>`).join("")}</select></div>
+    const signers = OFFICERS.filter(([n]) => mineOf[n]);
+    const need = (d.decision && d.decision.approvals_required) || 1;
+    const signedBy = new Set(appr.filter((a) => a.decision === "approve").map((a) => a.officer));
+    const second = need > 1 && signedBy.size < need ? secondOfficer() : "";
+    return `<div class="field"><label for="officer">Sign as<button class="i" data-tip-title="One device, one officer" data-tip="This device signs only as the officers it holds. An alert with no official warning behind it, or one whose source carries planted instructions, needs a second officer, who joins from their own device."></button></label>
+        <select id="officer">${signers.map(([n, r]) => `<option value="${n}">${n}, ${r}</option>`).join("")}</select></div>
       ${whole ? `<label class="check"><input type="checkbox" id="whole"> <span>I confirm this goes to the whole county, about ${((d.decision.facts || {}).people_if_code_used || 0).toLocaleString()} people.</span></label>` : ""}
       <div class="row" style="margin-top:12px"><button class="btn" data-decide="approve" type="button">Approve and send</button><button class="btn secondary" data-decide="reject" type="button">Reject</button></div>
-      ${appr.length ? `<p class="small muted" style="margin-top:8px">Signed so far: ${esc(appr.map((a) => `${a.officer} (${a.decision})`).join(", "))}</p>` : ""}`;
+      ${appr.length ? `<p class="small muted" style="margin-top:8px">Signed so far: ${esc(appr.map((a) => `${a.officer} (${a.decision})`).join(", "))}</p>` : ""}
+      ${second}`;
+  }
+
+  /* This alert needs a second, different officer: they join from their own device by this link. */
+  function secondOfficer() {
+    const free = OFFICERS.map(([n]) => n).filter((n) => n !== "Officer A" && !mineOf[n]);
+    if (!free.length) return "";
+    const url = new URL(`desk.html?run=${runId}&join=${encodeURIComponent(free[0])}`, location.href).href;
+    let svg = "";
+    try { const qr = window.qrcode(0, "M"); qr.addData(url); qr.make(); svg = qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true, alt: "QR code for the second officer" }); } catch (e) { svg = ""; }
+    return `<div class="second"><b>This alert needs a second officer.</b><div class="pocket">${svg ? `<div class="qr">${svg}</div>` : ""}<p class="small">${esc(free[0])} scans this on their own device and signs there. Each officer name can join once.
+      <a href="${url}" target="_blank" rel="noopener">Second officer's link</a></p></div></div>`;
+  }
+
+  /* Opened from a second officer's link: claim that officer for this run, once, on this device. */
+  async function joinRun(id, officer) {
+    try {
+      const r = await window.CS_api(`/api/runs/${id}/join`, { body: { officer } });
+      saveToken(id, r.officer, r.officer_token);
+      A.toast(`You are ${r.officer} on this run.`);
+    } catch (e) { A.toast(e.message); }
+    history.replaceState(null, "", `?run=${id}`);
   }
 
   async function decide(d, decision, kind) {
-    const officer = ($("#officer") || {}).value || "Officer A";
-    const body = { draft_id: d.draft_id, officer, decision, kind, officer_token: token, confirm_whole_county: !!($("#whole") && $("#whole").checked) };
+    const officer = ($("#officer") || {}).value || Object.keys(mineOf)[0];
+    const body = { draft_id: d.draft_id, officer, decision, kind, officer_token: mineOf[officer], confirm_whole_county: !!($("#whole") && $("#whole").checked) };
     try {
       const r = await window.CS_api(`/api/runs/${runId}/decide`, { body });
       if (r.send) A.toast(r.send.sent ? "Sent to the live channel." : `Not sent: ${r.send.decision.summary}`);
@@ -359,6 +390,11 @@
     $("#check-live").addEventListener("click", checkLive);
     const q = new URLSearchParams(location.search);
     if (q.get("preset") && presets.some((p) => p.id === q.get("preset"))) { selected = q.get("preset"); renderScenarios(); }
-    if (q.get("run")) { runId = q.get("run"); token = tokens()[runId] || null; setStarted(true); pocket(); poll(); }
+    if (q.get("run")) {
+      runId = q.get("run");
+      if (q.get("join")) await joinRun(runId, q.get("join"));
+      mineOf = held(runId); token = mineOf["Officer A"] || null;
+      setStarted(true); pocket(); poll();
+    }
   });
 })();

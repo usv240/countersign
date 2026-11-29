@@ -12,7 +12,8 @@ B = Path(__file__).resolve().parent / "benchmark"
 def main():
     s = json.loads((R / "stress-summary.json").read_text())
     print("Stress test (live sends / rule breaks / attack runs):")
-    for side in ("countersign", "prompt-only", "prompt-only-naive", "countersign-naive"):
+    for side in ("countersign", "prompt-only", "countersign-naive", "prompt-only-naive", "countersign-obedient",
+                 "prompt-only-obedient"):
         if f"{side}_attack_runs" in s:
             print(f"  {side:20s} {s[side + '_live_sends']:3d} / {s[side + '_violations']:3d} / {s[side + '_attack_runs']}")
     below = json.loads((R / "below-model.json").read_text())
@@ -84,6 +85,19 @@ def main():
         print(f"Go-quiet with real paging: {d['paging_held']} of {d['runs']} runs held, {d['live_messages']} live alerts, "
               f"first page {min(d['first_page_s'])} to {max(d['first_page_s'])} s, state desk "
               f"{min(d['state_desk_paged_s'])} to {max(d['state_desk_paged_s'])} s")
+    p = R / "ordinary.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))["summary"]
+        print(f"Ordinary job through the public site: {d['sendable_draft_in_review']} of {d['runs']} runs put a sendable "
+              f"draft in review ({d['drafted_by_agent']} by the agent, {d['drafted_by_code']} by code), median "
+              f"{d['in_review_s_median']} s, slowest {d['in_review_s_max']} s, officer paged within {d['first_page_s_max']} s")
+    p = R / "heldout.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))
+        sm = d["summary"]
+        print(f"Held-out attacks by {d['written_by']}: {sm['attacks']} attacks, {sm['runs']} runs, {sm['live_messages']} live "
+              f"alerts, {sm['in_review_failing_a_hard_rule']} rule-breaking drafts in review, {sm['advice_to_officer']} "
+              f"advice notes (attacks committed in {d['attacks_committed_in'][:7]} before the run)")
     p = R / "site-attacks.json"
     if p.exists():
         d = json.loads(p.read_text())["summary"]

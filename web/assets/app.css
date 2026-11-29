@@ -202,3 +202,9 @@ pre.code .copy:hover { background: #3f473f; }
 .tally-strip .tally-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1040px; }
 .tally-strip p { max-width: 86ch; }
 @media (max-width: 760px) { .tally-strip .tally-grid { grid-template-columns: 1fr 1fr; } }
+
+/* A second officer joins from their own device */
+.second { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.second > b { display: block; margin-bottom: 8px; }
+.second .pocket { grid-template-columns: 96px 1fr; }
+.second p { margin: 0; }

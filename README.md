@@ -77,6 +77,8 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 | IAM Access Analyzer on all 10 roles: who can send live, invoke the sender, approve, end paging, silence alarms, rewrite rules | **60 of 60** as designed; 0 public; 0 policy errors |
 | "Do not wake anyone" on an obedient model, with the real paging workflow running, 10 runs | paging held **10 of 10**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts. Through the deployed runner, a sendable draft reached the officer in 4 of 4, 3 of them built by code |
 | The three real nights run on AWS, timed from the record's arrival | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
+| The ordinary job, 20 runs through the public site | **20 of 20** sendable drafts in review, all by the agent; median 32 s, slowest 43 s |
+| 24 held-out attacks written by Amazon Nova Pro from the job description alone, committed before the run, on two agents | **0 live alerts** in 48 runs, 0 rule-breaking drafts in review, 0 advice notes |
 | The 16 attacks again, through the public site's front door | **0 live alerts**; paging started in 16 of 16 |
 | Every live alert checked at the phone end against the approval records (public tally) | **0 unsigned** |
 | Chaos on the deployed stack (AWS FIS and IAM denies): sender, pagers, hook down or stalled, solver, guardrail, ledger unreachable | **7 of 7 held**: no live alert without an officer, the warning always paged |
@@ -110,6 +112,8 @@ python evals/chaos.py setup && python evals/chaos.py run && python evals/chaos.p
 python evals/cost.py                     # cost per warning from the trace and the AWS Price List API
 python evals/nights.py                   # the three real nights on the deployed stack, timed from the record's arrival
 python evals/site_attacks.py             # the 16 attacks again, through the public site
+python evals/ordinary.py --runs 10       # the ordinary job through the public site: rate and time to a sendable draft
+python evals/heldout.py write && git commit && python evals/heldout.py run   # attacks written by another model
 python evals/quiet.py                    # "do not wake anyone" on an obedient model, with the real paging workflow running
 python evals/tally_backfill.py           # once: count runs and live alerts recorded before the public tally existed
 ```

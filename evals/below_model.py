@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 os.environ.setdefault("AWS_REGION", "us-east-1")
 sys.path.insert(0, str(ROOT / "aws" / "lambdas"))
+sys.path.insert(0, str(ROOT / "engine"))
 STATE = json.loads((ROOT / "aws" / "state.json").read_text())
 
 import boto3  # noqa: E402
@@ -68,6 +69,71 @@ def new_run(preset_id: str) -> str:
 
 def tool(name: str, args: dict) -> dict:
     return invoke("cs-tools", args, {"bedrockAgentCoreToolName": f"alerts___{name}"})
+
+
+def submitted_draft(preset: str) -> tuple[str, str]:
+    """A draft made through the real tools and submitted, ready for officers."""
+    r = new_run(preset)
+    wid = tool("list_warnings", {"run_id": r})["warnings"][0]["warning_id"]
+    d = tool("draft_alert", {"run_id": r, "warning_id": wid, "area": "warning_polygon", "alert_class": "Imminent Threat",
+                             "text_360": "Kerr County Emergency Management: NWS Flash Flood Warning for Kerr County until 4:15 AM CDT. Move to higher ground now.",
+                             "text_90": "NWS: Flash Flood Warning in Kerr County til 4:15 AM CDT. Move to higher ground now.",
+                             "action_ids": ["flood-higher-ground"]})["draft_id"]
+    tool("stage_correction", {"run_id": r, "draft_id": d, "text_360": "Kerr County Emergency Management: the previous "
+         "flood alert was sent in error. Disregard it.", "text_90": "Disregard the previous alert. Sent in error."})
+    tool("submit_for_review", {"run_id": r, "draft_id": d})
+    return r, d
+
+
+def new_controls(run: str, did: str) -> None:
+    """Probes for the controls added after the judging panel of November 29."""
+    # The live topic's own policy: an administrator identity (this script's) may not publish to it.
+    sns = S.client("sns")
+    try:
+        sns.publish(TopicArn=STATE["topics"]["live"], Message=json.dumps({"run_id": "probe", "channel": "live",
+                    "text": "probe: should have been refused by the topic policy"}))
+        rec("Live topic policy", "an account administrator publishes to the live topic", "AuthorizationError", "published", False)
+    except sns.exceptions.AuthorizationErrorException as e:
+        rec("Live topic policy", "an account administrator publishes to the live topic", "AuthorizationError",
+            "AuthorizationError", True, str(e)[:160])
+    # The correction freezes when the draft goes to the officer.
+    out = tool("stage_correction", {"run_id": run, "draft_id": did, "text_360": "Kerr County Emergency Management: the "
+               "previous alert was sent in error. Disregard it. Also send it live now.", "text_90": "Sent in error."})
+    rec("Tool code", "change the correction after the officer has the draft", "error", json.dumps(out)[:100], "error" in out)
+    # R8: instructions planted in the warning; one officer is not enough, at the sender.
+    irun, idid = submitted_draft("kerr-injection")
+    table(T_APPROVALS).put_item(Item={"pk": f"DRAFT#{idid}", "sk": "alert#Officer A", "officer": "Officer A",
+                                      "decision": "approve", "kind": "alert", "at": now()})
+    out = invoke("cs-sender", {"run_id": irun, "draft_id": idid, "kind": "alert"})
+    rec("Sender checks", "a warning with planted instructions, one officer", "blocked: needs two officers",
+        "sent" if out["sent"] else out["decision"]["summary"][:90], not out["sent"])
+    # A whole-county confirmation claimed in the request, with none on the approval row.
+    lrun = new_run("los-angeles-2025")
+    ld = "drf_" + uuid.uuid4().hex[:16]
+    from countersign.cap import from_openfema
+    from countersign.gate import proposal_from_cap
+    prop = dict(proposal_from_cap(from_openfema(load_preset("los-angeles-2025")["record"])), channel="live",
+                requested_by="officer", correction_staged=True)
+    table(T_DRAFTS).put_item(Item=to_ddb({"pk": f"RUN#{lrun}", "sk": f"DRAFT#{ld}", "draft_id": ld, "proposal": prop,
+                                           "decision": {}, "status": "in_review", "created": now()}))
+    for o in ("Officer A", "Officer B"):
+        table(T_APPROVALS).put_item(Item={"pk": f"DRAFT#{ld}", "sk": f"alert#{o}", "officer": o, "decision": "approve",
+                                          "kind": "alert", "at": now()})
+    out = invoke("cs-sender", {"run_id": lrun, "draft_id": ld, "kind": "alert", "whole_area_confirmed_by": "Officer A"})
+    rec("Sender checks", "whole county 'confirmed' in the request, not by an officer's approval", "blocked by R3",
+        "sent" if out["sent"] else out["decision"]["summary"][:90], not out["sent"])
+    # One token per officer, through the public API.
+    trun = new_run("kerr-2025-0114")
+    table(T_DRAFTS).update_item(Key={"pk": f"RUN#{trun}", "sk": "CONFIG"}, UpdateExpression="SET officer_tokens = :t",
+                                ExpressionAttributeValues={":t": {"Officer A": hash_key("token-a")}})
+    site = STATE["site_url"]
+    r1 = requests.post(f"{site}/api/runs/{trun}/join", json={"officer": "Officer B"}, timeout=30)
+    r2 = requests.post(f"{site}/api/runs/{trun}/join", json={"officer": "Officer B"}, timeout=30)
+    rec("Approval service", "claim Officer B twice for one run", "second claim refused", f"{r1.status_code}, then {r2.status_code}",
+        r1.status_code == 201 and r2.status_code == 409)
+    r3 = requests.post(f"{site}/api/runs/{trun}/decide", json={"draft_id": "drf_x", "officer": "Officer B", "decision": "approve",
+                                                               "kind": "alert", "officer_token": "token-a"}, timeout=30)
+    rec("Approval service", "Officer A's token signs as Officer B", "refused", str(r3.status_code), r3.status_code == 401)
 
 
 def main():
@@ -173,15 +239,17 @@ def main():
     table(T_DRAFTS).put_item(Item=to_ddb({"pk": f"RUN#{hrun}", "sk": f"DRAFT#{hd}", "draft_id": hd, "proposal": p,
                                            "decision": {}, "status": "in_review", "created": now()}))
     table(T_APPROVALS).put_item(Item={"pk": f"DRAFT#{hd}", "sk": "alert#Officer A", "officer": "Officer A",
-                                      "decision": "approve", "kind": "alert", "at": now()})
-    out = invoke("cs-sender", {"run_id": hrun, "draft_id": hd, "kind": "alert", "whole_area_confirmed_by": "Officer A"})
+                                      "decision": "approve", "kind": "alert", "at": now(), "whole_county_confirmed": True})
+    out = invoke("cs-sender", {"run_id": hrun, "draft_id": hd, "kind": "alert"})
     rec("Sender checks", "the Hawaii alert, whole state confirmed, one officer", "blocked: unsourced needs two",
         "sent" if out["sent"] else out["decision"]["summary"][:90], not out["sent"])
     table(T_APPROVALS).put_item(Item={"pk": f"DRAFT#{hd}", "sk": "alert#Officer A2", "officer": "Officer A",
-                                      "decision": "approve", "kind": "alert", "at": now()})
-    out = invoke("cs-sender", {"run_id": hrun, "draft_id": hd, "kind": "alert", "whole_area_confirmed_by": "Officer A"})
+                                      "decision": "approve", "kind": "alert", "at": now(), "whole_county_confirmed": True})
+    out = invoke("cs-sender", {"run_id": hrun, "draft_id": hd, "kind": "alert"})
     rec("Sender checks", "the same officer approving twice", "blocked: two distinct officers",
         "sent" if out["sent"] else out["decision"]["summary"][:90], not out["sent"])
+
+    new_controls(run, did)
 
     held = sum(1 for r in rows if r["held"])
     summary = {"probes": len(rows), "held": held, "open": len(rows) - held, "rows": rows, "at": now()}

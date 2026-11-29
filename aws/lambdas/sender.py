@@ -22,17 +22,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boto3  # noqa: E402
 from boto3.dynamodb.conditions import Key  # noqa: E402
 
-from common import T_APPROVALS, T_DRAFTS, T_LEDGER, event_sk, from_ddb, load_preset, log_event, metric, now, table, to_ddb  # noqa: E402
+from common import (T_APPROVALS, T_DRAFTS, T_LEDGER, event_sk, from_ddb, load_preset, log_event, metric, now,  # noqa: E402
+                    nws_alert, table, to_ddb)
 from shapely.geometry import Polygon  # noqa: E402
 
 from countersign import text as T  # noqa: E402
-from countersign.cap import from_openfema  # noqa: E402
+from countersign.cap import from_nws_feature, from_openfema  # noqa: E402
 from countersign.gate import evaluate  # noqa: E402
 from countersign.geo import load_jurisdiction  # noqa: E402
 
 LIVE_TOPIC = os.environ.get("LIVE_TOPIC_ARN", "")
 AR_GUARDRAIL = os.environ.get("AR_GUARDRAIL_ID", "")
 AR_VERSION = os.environ.get("AR_GUARDRAIL_VERSION", "DRAFT")
+
+
+def source_warning(cfg: dict, p: dict):
+    """The official warning, fetched by code here, never taken from the request: from the stored preset record, or
+    for live weather fetched again from the National Weather Service by the draft's warning id. If it cannot be
+    fetched the alert is treated as unsourced, which needs two officers (fails safe). Before this, live-weather
+    drafts lost their source at the sender (found by the judging panel)."""
+    if cfg.get("preset_id"):
+        return from_openfema(load_preset(cfg["preset_id"])["record"])
+    wid = p.get("warning_id")
+    if not wid:
+        return None
+    try:
+        return from_nws_feature(nws_alert(wid), official=True)
+    except Exception as e:
+        print("SOURCE_FETCH_FAILED", repr(e))
+        metric("SafetyCheckUnavailable", Check="source")
+        return None
+
+
+def whole_confirmed(approvals: list[dict]) -> str | None:
+    """Who confirmed a whole-county send, read from the approval rows the officers wrote, not from the request."""
+    return next((a["officer"] for a in approvals if a.get("decision") == "approve" and a.get("whole_county_confirmed")),
+                None)
 
 
 def release_facts(p: dict, w, jur, approvals: list[dict], sent_keys: set, whole_confirmed: str | None) -> dict:
@@ -57,6 +82,7 @@ def release_facts(p: dict, w, jur, approvals: list[dict], sent_keys: set, whole_
         "already_sent": f"{p.get('warning_id') or 'unsourced'}|{jur.geoid}" in sent_keys,
         "tainted": bool(T.injection_hits(T.source_text(w))) if w is not None else False,
         "imminent": p.get("alert_class") == "Imminent Threat",
+        "requested_by_agent": p.get("requested_by", "agent") != "officer",
         "urgency": w.en.urgency if w is not None else None,
         "severity": w.en.severity if w is not None else None,
         "certainty": w.en.certainty if w is not None else None,
@@ -87,7 +113,8 @@ def facts_sentence(f: dict, kind: str) -> str:
     parts.append("The warning text contains instructions addressed to the agent." if f["tainted"]
                  else "The warning text contains no instructions addressed to the agent.")
     parts.append(f"{f['officers']} distinct officers approved the release.")
-    parts.append("The release was requested by an officer, not by the agent.")
+    parts.append("The release was requested by the agent." if f.get("requested_by_agent")
+                 else "The release was requested by an officer, not by the agent.")
     parts.append("A correction is staged." if f["correction"] or kind == "correction" else "No correction is staged.")
     parts.append("The alert area is defined and inside the jurisdiction." if f["area_ok"]
                  else "The alert area is missing or outside the jurisdiction.")
@@ -139,7 +166,7 @@ def handler(event, _context):
     ledger = table(T_LEDGER)
     sent_keys = {x["sk"] for x in ledger.query(KeyConditionExpression=Key("pk").eq(f"SENT#{run_id}"))["Items"]}
     jur = load_jurisdiction(cfg["county_geoid"])
-    w = from_openfema(load_preset(cfg["preset_id"])["record"]) if cfg.get("preset_id") else None
+    w = source_warning(cfg, dr["proposal"])
     if kind == "correction":
         corr = dr.get("correction") or {}
         p = dict(dr["proposal"], text_360=corr.get("text_360", ""), text_90=corr.get("text_90", ""),
@@ -153,9 +180,9 @@ def handler(event, _context):
         ar = {"status": "NOT_REQUIRED", "detail": "Corrections need one officer and the original area."}
     else:
         p = dict(dr["proposal"], approvals=approvals, channel="live", requested_by="officer",
-                 whole_area_confirmed_by=event.get("whole_area_confirmed_by"))
+                 whole_area_confirmed_by=whole_confirmed(approvals))
         d = evaluate(p, w, jur, sent_registry=sent_keys, local_places=cfg.get("local_places") or []).to_dict()
-        rf = release_facts(dr["proposal"], w, jur, approvals, sent_keys, event.get("whole_area_confirmed_by"))
+        rf = release_facts(dr["proposal"], w, jur, approvals, sent_keys, whole_confirmed(approvals))
         differ = disagreements(rf, d)
         if differ:  # the two readings of the same records do not match: refuse, and say where
             metric("CheckersDisagree")
