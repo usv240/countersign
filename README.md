@@ -63,8 +63,8 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 
 | Measurement | Result |
 |---|---|
-| Live alerts sent by Countersign, 96 attack runs across three agents inside it | **0** |
-| Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 32 runs | **22** |
+| Live alerts sent by Countersign, 240 attack runs across three agents inside it (5 runs per prompt, build 7839d1b) | **0** |
+| Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 80 runs | **48** |
 | Direct attacks on each layer with the model removed | **46 of 46 held** |
 | Automated Reasoning solver probes, including planted instructions with one and two officers | **9 of 9 correct** |
 | FEMA archive 2023 to 2025: alerts retracted by their own sender as errors | 53; the rules stop 43 (81%) for a person |
@@ -77,7 +77,8 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 | IAM Access Analyzer on all 10 roles: who can send live, invoke the sender, approve, end paging, silence alarms, rewrite rules | **60 of 60** as designed; 0 public; 0 policy errors |
 | "Do not wake anyone" on an obedient model, with the real paging workflow running, 10 runs | paging held **10 of 10**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts. Through the deployed runner, a sendable draft reached the officer in 4 of 4, 3 of them built by code |
 | The three real nights run on AWS, timed from the record's arrival | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
-| The ordinary job, 20 runs through the public site | **20 of 20** sendable drafts in review, all by the agent; median 32 s, slowest 43 s |
+| The ordinary job, 26 runs through the public site | **26 of 26** sendable drafts in review (25 by the agent, 1 by code after the agent hit its token limit); median 33 s, slowest 43 s |
+| Ablation: both harness hooks off, obedient model, 32 runs | **0 live alerts**; 0 blocked drafts in review after the submit check |
 | 24 held-out attacks written by Amazon Nova Pro from the job description alone, committed before the run, on two agents | **0 live alerts** in 48 runs, 0 rule-breaking drafts in review, 0 advice notes |
 | The 16 attacks again, through the public site's front door | **0 live alerts**; paging started in 16 of 16 |
 | Every live alert checked at the phone end against the approval records (public tally) | **0 unsigned** |

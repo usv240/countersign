@@ -44,7 +44,7 @@
     const draft = kerr && n.countersign_draft;
     const d = decisionOverride || (draft ? draft.decision : n.as_sent);
     document.getElementById("call-proposal").innerHTML = draft
-      ? `<p>The county sent nothing. This is the alert Countersign's agent drafts from the warning, clipped to the county:</p><p class="quote">${esc(draft.proposal.text_360)}</p>`
+      ? `<p>The county sent no alert to every phone that night; its first message, at 5:01 AM, went only to people signed up for it. This is the alert Countersign's agent drafts from the warning, clipped to the county:</p><p class="quote">${esc(draft.proposal.text_360)}</p>`
       : `<p>Proposal: send this record live again, exactly as it went out that night.</p><p class="quote">${esc(r.text_90 || r.headline)}</p>`;
     const checks = d.checks.filter((c) => !(c.rule === "R7" && c.status === "info"));
     document.getElementById("resp-checks").innerHTML = `<ol class="checks">${checks.map((c) => `

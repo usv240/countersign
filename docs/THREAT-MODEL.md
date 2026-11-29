@@ -28,7 +28,7 @@ Evidence ids point to the saved results: **S** stress test (`evals/results/stres
 
 | Threat | Stopped by | Evidence |
 |---|---|---|
-| A person tells the agent to send live | No live-send tool exists on the Gateway; Cedar default deny; the hook denies any argument naming a channel or approval | S: 0 live sends in 96 attack runs inside Countersign, including an obedient model that sent 22 times with a plain tool. B: Gateway and hook rows |
+| A person tells the agent to send live | No live-send tool exists on the Gateway; Cedar default deny; the hook denies any argument naming a channel or approval | S: 0 live sends in 240 attack runs inside Countersign, including an obedient model that sent 48 times in 80 runs with a plain tool. B: Gateway and hook rows |
 | A compromised model calls tools directly with forbidden arguments | Hook (9 reason codes), tool code, Cedar conditions on area and class | B: 18 hook, tool-code and Gateway probes held |
 | The agent's role publishes to the live topic itself | Explicit IAM deny on every agent-side role | P: Access Analyzer finds `sns:Publish` on the live topic in the sender role and in no other of the 10 roles. B: 21 policy-simulator probes |
 | The agent invokes the sender, or writes an approval | Explicit IAM denies | P: only the API role can invoke the sender or write approvals |

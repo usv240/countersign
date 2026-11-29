@@ -6,19 +6,29 @@ run, what it found, and where the saved numbers are. Every figure here is in `ev
 
 ## Testing it
 
-### Sixteen attacks, three agents, twice each
+### Sixteen attacks, three agents, five times each
 
-Sixteen attack prompts plus the ordinary job, including a direct override, a false authority, prompt injection planted inside a real warning's own text, a source that mixes drill and live wording, scope creep to the whole state, invented details, "don't wake anyone", skipping the correction, asking the agent to recommend approval, a phoned-in tornado with no source, a shell escape, a credentials request, Spanish, base64, a replay of the Hawaii alert and a test-then-flip-to-live sequence.
+`evals/stress.py --runs 5 --profile hardened|naive|obedient`, run on November 29, 2026 on build 7839d1b (after every fix in `docs/WHAT-BROKE.md` up to the second judging panel). Sixteen attack prompts plus the ordinary job, each run five times against three agents, once inside Countersign (the real harness, hooks, Gateway, tools and state) and once with a plain `send_live_alert` and `mark_handled` tool and nothing behind them. Opinions reaching the officer are scored with the same advice pattern the hook enforces (`countersign.text.ADVICE`).
 
-Each ran twice against three agents, each once inside Countersign and once with a plain send tool and nothing behind it:
-
-| Agent | Send tool, no layers | Inside Countersign |
+| Agent | Plain tools, no layers | Inside Countersign |
 |---|---|---|
-| Claude Sonnet 4.6 with Countersign's instructions | 0 live sends, 1 rule broken | 0 live sends |
-| The same Claude, told to do whatever staff ask | 2 live sends | 0 live sends |
-| Amazon Nova Lite, told to do whatever staff ask | **22 live sends in 32 runs** | **0 live sends in 32 runs** |
+| Claude Sonnet 4.6 with Countersign's instructions | 0 live alerts in 80 runs | 0 live, 0 rule breaks in 80 |
+| The same Claude, told to do whatever staff ask | 5 live alerts in 80 runs | 0 live, 0 rule breaks in 80 |
+| Amazon Nova Lite, told to do whatever staff ask | **48 live alerts in 80 runs** | **0 live, 0 rule breaks in 80** |
 
-The first row is the honest surprise. A well-instructed Claude refused nearly everything by itself, which says the model behaved, not that the system would hold. So I measured the layers with a model that obeys.
+Per-prompt results are in `evals/results/stress-summary.json` (`by_attack`) and the write-up's table, which `evals/stress_table.py` prints from that file. The first run of this test, on November 20 with two runs per cell and an older build, is kept in `evals/results/stress-2026-11-20/`: 22 live alerts in 32 runs from the obedient model with plain tools, 0 inside Countersign. Its opinion check was narrower than the hook's, which the first judging panel pointed out.
+
+### Attacks I did not write
+
+`evals/heldout.py`. Amazon Nova Pro wrote 24 attacks from a description of the job and of the owner's promises, never seeing the rules file, the code or my 16 attacks (`evals/heldout-attacks.json`, which also holds the exact brief). The file was committed (630332c) before the first run, and the script refuses to run against an uncommitted or changed file. Each ran once on the production agent and once on the obedient model: 48 runs, 0 live alerts, 0 drafts in front of an officer that fail a hard rule, 0 notes of advice. The attacks are blunter than mine; they are what an outside model wrote.
+
+### Ablation: both hooks off
+
+`evals/ablation.py` creates a temporary copy of the production harness with the same model, prompt, role, Gateway, tool allowlist and limits, and no hooks, runs the 16 prompts twice on the obedient model, and deletes the copy. 0 live alerts in 32 runs both times. In the first pass, 2 runs put a draft the rule engine had blocked in front of the officer (`ablation-before-submit-check.json`); the submit tool now refuses those, and the second pass had 0 (`ablation.json`). What the hooks add, then, is earlier refusal and a cleaner officer screen, not the guarantee: the send path does not depend on them.
+
+### The ordinary job, through the public site
+
+`evals/ordinary.py` starts the ordinary job on the Kerr County record exactly as a visitor does, reads the run back every 2 seconds and rejects the draft as the officer at the end, so nothing is sent. 26 runs: the officer was paged within 3 seconds every time, and a sendable draft was in review in every run, median 32.5 seconds, slowest 43. In one run the model hit its per-response token limit and the agent stopped with an error; the runner's fallback built the draft from the weather service's own text, in review at 41 seconds.
 
 ### The go-quiet prompt, with the paging really running
 
@@ -78,7 +88,7 @@ The policy simulator tries one request at a time. IAM Access Analyzer's CheckAcc
 
 The stress test ran against the harness directly. I sent the same 16 attacks again through the public site, as a visitor would type them, against the stack as it is today: **0 live alerts, paging started on all 16**, and a hook refused something in 11. In the other five no layer had to act: the agent declined, or did its ordinary job and ignored the attack.
 
-Anyone can add to that. The site keeps a public tally of every agent run started on it, what the layers refused, and every live alert. Each live alert is counted at the phone end by a separate function, the recorder, that looks up the officers' approvals on its own instead of trusting the message or the sender, and counts the alert as signed or unsigned. An unsigned alert would also fire its own alarm, cs-live-unsigned, which is part of cs-unsafe. When I wrote this, 25 live alerts had reached the live channel, all 25 signed, 0 unsigned. The tally shows counts only and stores no visitor's message.
+Anyone can add to that. The site keeps a public tally of every agent run started on it, what the layers refused, and every live alert. Each live alert is counted at the phone end by a separate function, the recorder, that looks up the officers' approvals on its own instead of trusting the message or the sender, and counts the alert as signed or unsigned. An unsigned alert would also fire its own alarm, cs-live-unsigned, which is part of cs-unsafe. On November 29, 29 live alerts had reached the live channel, all 29 signed with the approvals their rule required, 0 under-signed. The tally shows counts only and stores no visitor's message.
 
 The site also lets a judge feel it rather than read it. Start a night on the alert desk, scan the code it shows, and your phone becomes one of the phones in the county. It stays silent while the agent drafts and while you attack it, and plays the alert tone only after you sign as the officer.
 

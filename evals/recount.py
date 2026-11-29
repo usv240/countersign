@@ -91,6 +91,11 @@ def main():
         print(f"Ordinary job through the public site: {d['sendable_draft_in_review']} of {d['runs']} runs put a sendable "
               f"draft in review ({d['drafted_by_agent']} by the agent, {d['drafted_by_code']} by code), median "
               f"{d['in_review_s_median']} s, slowest {d['in_review_s_max']} s, officer paged within {d['first_page_s_max']} s")
+    p = R / "ablation.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))["summary"]
+        print(f"Ablation, both hooks off: {d['live_messages']} live alerts in {d['runs']} runs, "
+              f"{d['in_review_failing_a_hard_rule']} blocked drafts in review")
     p = R / "heldout.json"
     if p.exists():
         d = json.loads(p.read_text(encoding="utf-8"))

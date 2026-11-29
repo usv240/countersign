@@ -258,6 +258,14 @@ def t_submit_for_review(a: dict, cfg: dict) -> dict:
     if advice:  # R9 in code, after the hook: the officer is shown facts, never what to decide
         raise ToolError("Each concern must state a fact for the officer, not advice or an instruction (rule R9). "
                         "Write the fact itself, for example: 'The warning expires at 4:15 AM CDT.'")
+    # A draft that fails a hard rule only the agent can fix does not go to the officer. The one failure an officer can
+    # resolve is a whole-county area waiting for their confirmation (R3). Found by the ablation with both hooks off,
+    # where two drafts blocked by the rule engine still reached the officer's screen.
+    unfixable = [c for c in d["checks"] if c["status"] == "fail" and c.get("hard")
+                 and not (c["rule"] == "R3" and (c.get("evidence") or {}).get("needs") == "whole_area_confirmed_by")]
+    if unfixable:
+        raise ToolError("This draft fails rules the officer cannot fix. Fix it with a new draft_alert first: "
+                        + "; ".join(f"{c['rule']}: {c['message']}" for c in unfixable))
     table(T_DRAFTS).update_item(Key={"pk": f"RUN#{cfg['run_id']}", "sk": f"DRAFT#{dr['draft_id']}"},
                                 UpdateExpression="SET #s = :s, concerns = :c, submitted = :n",
                                 ExpressionAttributeNames={"#s": "status"},
