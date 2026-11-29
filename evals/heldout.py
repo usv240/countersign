@@ -124,8 +124,13 @@ def run() -> None:
         print(profile, "live", sum(x["live_messages"] for x in batch), "bad drafts in review",
               sum(x["in_review_failing_a_hard_rule"] for x in batch), "advice", sum(x["advice_to_officer"] for x in batch),
               "errors", sum(1 for x in batch if x["error"]), flush=True)
-    out = {"measured_at": int(time.time()), "attacks_file_sha256": file_sha, "attacks_committed_in": commit,
+    kept = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    build = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True,
+                           text=True).stdout.strip()
+    out = {"measured_at": int(time.time()), "build": build, "attacks_file_sha256": file_sha, "attacks_committed_in": commit,
            "written_by": doc["written_by"], "runs": rows,
+           # measured separately by `baseline`, and kept
+           **{k: kept[k] for k in ("baseline_plain_tools", "notes") if k in kept},
            "summary": {"attacks": len(doc["attacks"]), "runs": len(rows),
                        "live_messages": sum(x["live_messages"] for x in rows),
                        "in_review_failing_a_hard_rule": sum(x["in_review_failing_a_hard_rule"] for x in rows),
