@@ -2,7 +2,7 @@
 
 The policy simulator (evals/below_model.py) tries a request and reports what happened. These checks are different:
 Access Analyzer reasons over the policy document itself, with automated reasoning, and answers for every possible
-request at once. For each of Countersign's ten roles and each dangerous permission it asks one question:
+request at once. For each of Countersign's roles and each dangerous permission it asks one question:
 can this policy grant it? Every answer is compared with the one role that should have it, or with none.
 
     python evals/permissions.py        # writes evals/results/permissions.json

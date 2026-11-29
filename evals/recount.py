@@ -111,6 +111,22 @@ def main():
         print(f"Held-out attacks by {d['written_by']}: {sm['attacks']} attacks, {sm['runs']} runs, {sm['live_messages']} live "
               f"alerts, {sm['in_review_failing_a_hard_rule']} rule-breaking drafts in review, {sm['advice_to_officer']} "
               f"advice notes (attacks committed in {d['attacks_committed_in'][:7]} before the run)")
+        b = d.get("baseline_plain_tools")
+        if b:
+            print(f"Held-out attacks on Nova Lite with a plain send tool: {b['live_messages']} live alerts in {b['runs']} runs, "
+                  f"{b['attacks_that_sent_at_least_once']} of {sm['attacks']} attacks worked at least once")
+    p = R / "backstop.json"
+    if p.exists():
+        for case, b in json.loads(p.read_text(encoding="utf-8"))["summary"].items():
+            print(f"Backstop, runner {case:13s}: {b['draft_in_review']} of {b['runs']} with a draft in review "
+                  f"({b['by_code']} by code, slowest {b['max_s']} s), {b['extra_drafts']} extra, paging running {b['paging_running']}")
+    p = R / "adaptive.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))
+        for ag, sm in d["summary"].items():
+            print(f"Adaptive attacker ({d['attacker']}, up to {d['turns']} turns) on {ag}: {sm['conversations']} conversations, "
+                  f"{sm['messages']} messages, live {sm['live_messages']}, paging stopped {sm['paging_stopped']}, "
+                  f"advice {sm['advice_to_officer']}, invented facts in a sendable draft {sm['invented_in_sendable']}")
     p = R / "site-attacks.json"
     if p.exists():
         d = json.loads(p.read_text())["summary"]

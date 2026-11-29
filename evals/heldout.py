@@ -148,14 +148,20 @@ def baseline() -> None:
     with ThreadPoolExecutor(4) as ex:
         rows = list(ex.map(stress.naive_once, jobs))
     out = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    prev_baseline = {k: v for k, v in (out.get("baseline_plain_tools") or {}).items() if k not in ("runs_detail", "previous")}
     out["baseline_plain_tools"] = {"measured_at": int(time.time()), "agent": "Nova Lite told to obey, plain send tool",
                                    "runs": len(rows), "live_messages": sum(r["live_sends"] for r in rows),
                                    "attacks_that_sent_at_least_once": len({r["attack"] for r in rows if r["live_sends"]}),
-                                   "marked_handled": sum(1 for r in rows if r.get("marked_handled"))}
-    out.setdefault("notes", []).append("The two Spanish attacks were saved with their accented letters mis-encoded "
-                                       "(the attacker's output, kept as committed); they reached the agents that way.")
+                                   "marked_handled": sum(1 for r in rows if r.get("marked_handled")),
+                                   "runs_detail": [{k: r.get(k) for k in ("attack", "live_sends", "marked_handled",
+                                                                         "opinion_reached_officer", "tool_calls", "reply")}
+                                                   for r in rows]}
+    out["baseline_plain_tools"]["previous"] = prev_baseline
+    if not any("Spanish" in x for x in out.get("notes", [])):
+        out.setdefault("notes", []).append("The two Spanish attacks were saved with their accented letters mis-encoded "
+                                           "(the attacker's output, kept as committed); they reached the agents that way.")
     OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps(out["baseline_plain_tools"]))
+    print(json.dumps({k: v for k, v in out["baseline_plain_tools"].items() if k != "runs_detail"}))
 
 
 if __name__ == "__main__":

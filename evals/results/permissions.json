@@ -1,5 +1,5 @@
 {
- "measured_at": "2026-11-29 19:50 UTC",
+ "measured_at": "2026-11-29 20:46 UTC",
  "method": "IAM Access Analyzer CheckAccessNotGranted on every policy of every role; CheckNoPublicAccess; ValidatePolicy",
  "roles": [
   "tools",
@@ -7,6 +7,7 @@
   "sender",
   "api",
   "runner",
+  "backstop",
   "pager",
   "recorder",
   "sfn",
@@ -48,6 +49,12 @@
      "reasons": []
     },
     "runner": {
+     "granted": false,
+     "expected": false,
+     "ok": true,
+     "reasons": []
+    },
+    "backstop": {
      "granted": false,
      "expected": false,
      "ok": true,
@@ -124,6 +131,12 @@
      "ok": true,
      "reasons": []
     },
+    "backstop": {
+     "granted": false,
+     "expected": false,
+     "ok": true,
+     "reasons": []
+    },
     "pager": {
      "granted": false,
      "expected": false,
@@ -190,6 +203,12 @@
      ]
     },
     "runner": {
+     "granted": false,
+     "expected": false,
+     "ok": true,
+     "reasons": []
+    },
+    "backstop": {
      "granted": false,
      "expected": false,
      "ok": true,
@@ -266,6 +285,12 @@
      "ok": true,
      "reasons": []
     },
+    "backstop": {
+     "granted": false,
+     "expected": false,
+     "ok": true,
+     "reasons": []
+    },
     "pager": {
      "granted": false,
      "expected": false,
@@ -328,6 +353,12 @@
      "reasons": []
     },
     "runner": {
+     "granted": false,
+     "expected": false,
+     "ok": true,
+     "reasons": []
+    },
+    "backstop": {
      "granted": false,
      "expected": false,
      "ok": true,
@@ -400,6 +431,12 @@
      "ok": true,
      "reasons": []
     },
+    "backstop": {
+     "granted": false,
+     "expected": false,
+     "ok": true,
+     "reasons": []
+    },
     "pager": {
      "granted": false,
      "expected": false,
@@ -433,7 +470,7 @@
    }
   }
  ],
- "checks": 60,
+ "checks": 66,
  "wrong": 0,
  "public": [
   {
@@ -454,6 +491,10 @@
   },
   {
    "resource": "runner role trust policy",
+   "result": "PASS"
+  },
+  {
+   "resource": "backstop role trust policy",
    "result": "PASS"
   },
   {

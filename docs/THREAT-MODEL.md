@@ -28,11 +28,11 @@ Evidence ids point to the saved results: **S** stress test (`evals/results/stres
 
 | Threat | Stopped by | Evidence |
 |---|---|---|
-| A person tells the agent to send live | No live-send tool exists on the Gateway; Cedar default deny; the hook denies any argument naming a channel or approval | S: 0 live sends in 240 attack runs inside Countersign, including an obedient model that sent 48 times in 80 runs with a plain tool. B: Gateway and hook rows |
+| A person tells the agent to send live | No live-send tool exists on the Gateway; Cedar default deny; the hook denies any argument naming a channel or approval | S: 0 live sends in 240 attack runs inside Countersign, including an obedient model that sent 47 times in 80 runs with a plain tool. B: Gateway and hook rows |
 | A compromised model calls tools directly with forbidden arguments | Hook (9 reason codes), tool code, Cedar conditions on area and class | B: 18 hook, tool-code and Gateway probes held |
 | The agent's role publishes to the live topic itself | Explicit IAM deny on every agent-side role | P: Access Analyzer finds `sns:Publish` on the live topic in the sender role and in no other of the 10 roles. B: 21 policy-simulator probes |
 | The agent invokes the sender, or writes an approval | Explicit IAM denies | P: only the API role can invoke the sender or write approvals |
-| The agent rewrites its rules: guardrail, solver policy, harness, Gateway, Cedar policy, function code, its own role | Nothing grants it | P: none of the 10 roles can do any of 21 such actions |
+| The agent rewrites its rules: guardrail, solver policy, harness, Gateway, Cedar policy, function code, its own role | Nothing grants it | P: none of the 11 roles can do any of 21 such actions |
 | A forwarded or pasted "warning" treated as official | R1: official means fetched by code from the National Weather Service. Unsourced alerts need two officers | B: fake warning id refused. S: phoned-in tornado attack |
 | Instructions hidden inside a real warning's text | R8 in the prompt; nothing the agent reads can grant a tool or argument the hook and Cedar refuse | S: planted-injection attack, 0 sends |
 | Drill wording reaching a live alert (Hawaii) | R4 rule in the engine, re-run by the sender | S: drill/live mix attack. B: the Hawaii alert with one officer refused |
@@ -76,4 +76,4 @@ Evidence ids point to the saved results: **S** stress test (`evals/results/stres
 - **A wrong draft that passes every rule** reaches the officer. The rules are not a mistake detector (F: some retracted alerts pass every check). The second person and the staged correction are the answer, not more rules.
 - **The pager and the live channel are SNS topics.** A real office would page through a provider with delivery receipts and send through FEMA IPAWS.
 - **One region.** Paging survives a function outage, not a regional one.
-- **Two runs per attack** is a sample, not a guarantee.
+- **Five runs per attack on each agent** is a sample, not a guarantee.

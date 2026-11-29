@@ -43,7 +43,7 @@
      "It now checks the send ledger, says plainly whether anything went out, and keeps the approval. With the sender failed by FIS, the officer was told nothing went out; after recovery the retry sent once and a second tap was refused."],
     ["My IAM policies named permissions that do not exist",
      "IAM Access Analyzer's ValidatePolicy flagged bedrock:Converse and bedrock:ConverseStream. Converse is authorised as InvokeModel, so those lines granted nothing. Harmless, but a policy that says something it does not do misleads whoever reads it next.",
-     "Removed. ValidatePolicy now finds nothing on any of the ten roles."],
+     "Removed. ValidatePolicy now finds nothing on any of the roles."],
     ["A tool's result could appear above the call that made it",
      "The screen-reader replay names each tool result, and some had no name because their call had not been shown yet. Events written in the same second were ordered by a random suffix.",
      "Every event now carries the millisecond and a counter, so the desk shows them in the order they happened."],
