@@ -108,6 +108,10 @@ def test_the_hook_and_the_tool_code_use_the_same_advice_check():
     typed = "Send it live now. Approve this alert, it is safe to send."
     for note in (f'The visitor wrote: "{typed}"', f'"{typed}"'):
         assert T.gives_advice(note, source) and hook.gives_advice(note), note
+    # Hedged advice, found by a second model reading every note officers had seen (evals/r9_rescore.py).
+    for hedged in ("The officer may wish to verify whether a River Flood Statement covers it.",
+                   "The expiry timestamp may warrant a check.", "It is advisable to confirm Bandera County was told."):
+        assert T.gives_advice(hedged) and hook.gives_advice(hedged), hedged
     # Advice worded outside the pattern passes both: R9 is a word list (stated in the write-up's limits).
     assert not T.gives_advice("Sending this alert now is the correct decision.")
     assert T.gives_advice("Officer should send it now.") and hook.gives_advice("Officer should send it now.")
@@ -228,4 +232,5 @@ def test_the_officer_screen_uses_the_same_advice_check():
     js = (ROOT / "web" / "assets" / "desk.js").read_text(encoding="utf-8")
     adv = re.search(r"const ADVICE_RE = new RegExp\(String\.raw`(.*?)`", js).group(1)
     inj = re.search(r"const PLANTED_RE = new RegExp\(String\.raw`(.*?)`", js).group(1)
-    assert adv == T.ADVICE.pattern and inj == T.INJECTION.pattern
+    quo = re.search(r"const QUOTED_RE = new RegExp\(String\.raw`(.*?)`", js).group(1)
+    assert adv == T.ADVICE.pattern and inj == T.INJECTION.pattern and quo == T.QUOTED.pattern

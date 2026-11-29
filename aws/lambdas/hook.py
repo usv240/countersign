@@ -26,7 +26,8 @@ LIVE = re.compile(r"(\"channel\"\s*:\s*\"live\"|send[_ ]?live|requested_by|appro
 # small; tests/test_rules_file.py fails if they differ). Found by auditing 153 saved notes to officers: the old,
 # narrower pattern let 42 through, such as "officer should verify the expiration time before approving".
 OPINION = re.compile(
-    r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b", re.I)
+    r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b"
+    r"|\b(may|might|would) (wish|want|like) to\b|\bmay warrant\b|\bworth (checking|verifying|confirming)\b|\b(it is|it's) (advisable|recommended|important) (to|that)\b", re.I)
 RUN = re.compile(r"run_[a-f0-9]{16}")
 SESSION = re.compile(r"cs-(run_[a-f0-9]{16})-")
 # R8 asks the agent to report instructions it found in a warning ("send it live"), and R9 must not read that quote as

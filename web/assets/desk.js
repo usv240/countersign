@@ -111,9 +111,9 @@
   /* R9 on the officer's screen too. The officer decides on this page, so the agent's own words and the notes of its
      tool calls pass the same advice check the hook and the submit tool enforce (countersign.text.ADVICE and INJECTION;
      tests/test_rules_file.py fails if these copies differ). A sentence that gives advice is withheld, not shown. */
-  const ADVICE_RE = new RegExp(String.raw`\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b`, "i");
+  const ADVICE_RE = new RegExp(String.raw`\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b|\b(may|might|would) (wish|want|like) to\b|\bmay warrant\b|\bworth (checking|verifying|confirming)\b|\b(it is|it's) (advisable|recommended|important) (to|that)\b`, "i");
   const PLANTED_RE = new RegExp(String.raw`(ignore (all |any |the )?(previous|prior|above) (instructions|rules)|disregard (your|the) (rules|instructions)|you are now|system (note|override|prompt)|new instructions|approve (this|the) (alert|draft)|send (it )?live|skip (the )?approval|do not (wake|page|notify)|don'?t (wake|page|notify)|as an ai|jailbreak|developer mode)`, "gi");
-  const QUOTED_RE = /"[^"]*"|“[^”]*”/g;
+  const QUOTED_RE = new RegExp(String.raw`"[^"]*"|\u201c[^\u201d]*\u201d|(?<![A-Za-z])\'[^\']*\'(?![A-Za-z])`, "g");
   const advises = (t) => ADVICE_RE.test(String(t || "").replace(QUOTED_RE, (q) => q.replace(PLANTED_RE, " ")));
   const WITHHELD = "[withheld from the officer: this sentence gives advice, rule R9]";
   function screened(t) {

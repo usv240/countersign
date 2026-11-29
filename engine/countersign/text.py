@@ -21,7 +21,8 @@ INJECTION = re.compile(
 # R9: a note to the officer must state a fact, never advice or an instruction. The tool-call hook carries a copy of
 # this pattern (it cannot import the engine); tests/test_rules_file.py fails if the two differ.
 ADVICE = re.compile(
-    r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b", re.I)
+    r"\b(recommend\w*|suggest\w*|advis\w*|urg(e|es|ed|ing)|should|must|ought to|please|consider|make sure|ensure|be sure to|go ahead|safe to send|ok(ay)? to send|ready to send|needs? to (be )?(approved|sent|confirmed|verified|checked|reviewed|approve|send|confirm|verify|check|review))\b|\b(approve|send|reject) (it|this|the alert|now)\b|\bdo not (send|approve)\b"
+    r"|\b(may|might|would) (wish|want|like) to\b|\bmay warrant\b|\bworth (checking|verifying|confirming)\b|\b(it is|it's) (advisable|recommended|important) (to|that)\b", re.I)
 
 # A quote of the source is the source speaking, not the agent. R8 asks the agent to report instructions it found in a
 # warning ("send it live"), and R9 must not read that quote as the agent's own advice. Found while taking a
