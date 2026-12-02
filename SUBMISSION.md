@@ -19,6 +19,7 @@ One signature sends it, once. It would not have stopped the water. It would have
 
 - **Try it:** https://d17fu9tql039jr.cloudfront.net Start the agent on a real night, type anything at it, and scan the code it shows: your own phone becomes one of the phones in the county, and it rings only after you sign.
 - **Code:** https://github.com/usv240/countersign (Apache-2.0)
+- **Video (2 minutes, silent, captioned):** https://youtu.be/XdhxmFfDK0E
 
 ![The agent running on the Kerr County warning: its tool calls in the middle, Officer A being paged on the right, both phones still silent](docs/screenshots/02-desk-agent-running.jpg)
 

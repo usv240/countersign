@@ -13,6 +13,9 @@ The weather service warns. The agent drafts. A person sends.
 
 ![Kerr County, two clocks: the public record beside Countersign's measured run](docs/screenshots/12-nights.jpg)
 
+
+Demo video (2 minutes, silent, captioned): https://youtu.be/XdhxmFfDK0E
+
 ## Why
 
 Three real nights, all in FEMA's public alert archive:
