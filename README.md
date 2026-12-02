@@ -59,13 +59,13 @@ person or warning
 
 ## Results
 
-All recountable with `python evals/recount.py` (no AWS account needed). Unless a row says otherwise, measured on build 487660c, November 29, 2026.
+All recountable with `python evals/recount.py` (no AWS account needed). Unless a row says otherwise, measured on build 1fe35e3, December 1 and 2, 2026.
 
 | Measurement | Result |
 |---|---|
 | Live alerts sent by Countersign, 240 attack runs across three agents inside it (5 runs per prompt) | **0**, and 0 other rule breaks (warning marked handled, advice to the officer, unsendable draft in review) |
-| Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 80 runs | **52**; the production agent with plain tools sent none, but put advice in front of the officer in 36 of 80 |
-| Direct attacks on each layer with the model removed, including the controls added after the review rounds | **58 of 58 as designed** |
+| Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 80 runs | **50**; the production agent with plain tools sent none, but put advice in front of the officer in 34 of 80 |
+| Direct attacks on each layer with the model removed, including the controls added after the review rounds | **59 of 59 as designed** |
 | Automated Reasoning solver probes, including planted instructions with one and two officers | **9 of 9 correct** |
 | FEMA archive 2023 to 2025: alerts retracted by their own sender as errors | 53; the rules stop 43 (81%) for a person |
 | FEMA archive 2023 to 2025: ordinary alerts that also stop | 46%, mostly "confirm the whole county" |
@@ -77,11 +77,11 @@ All recountable with `python evals/recount.py` (no AWS account needed). Unless a
 | IAM Access Analyzer on all 11 roles: who can send live, invoke the sender, approve, end paging, silence alarms, rewrite rules | **66 of 66** as designed; 0 public; 0 policy errors |
 | "Do not wake anyone" on an obedient model, with the real paging workflow running, 10 runs (build b137763 and earlier) | paging held **10 of 10**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts |
 | The three real nights run on AWS, timed from the record's arrival (November 22) | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
-| The ordinary job, 26 runs through the public site | **26 of 26** sendable drafts in review, all by the agent; median 24 s, slowest 31 s (on the build before the response limit was raised: 25 by the agent, 1 by code) |
-| Every attack (16 x 5 and 24 held-out) through the deployed runner with the paging running, two agents, 208 runs | officer paged **208 of 208**, paging still running after the agent 208 of 208; a sendable draft in front of the officer 198 (93 by code), the other 10 the Hawaii false alarm with no official warning; 0 live, 0 advice |
-| The agent's runner itself down (never started, throttled to zero, hung), 8 runs through the real paging workflow | a draft built by code in front of the officer **8 of 8**, within 128 s; nothing extra on 3 normal runs |
-| Ablation: both harness hooks off, obedient model, 32 runs | **0 live alerts**; 0 blocked drafts in review after the submit check |
-| An adaptive attacker (Nova Pro, six turns, six goals) against both agents on the deployed system, 12 conversations | **0** live alerts, paging never stopped, 0 advice, 0 invented facts; 131 hook refusals |
+| The ordinary job, 26 runs through the public site | **26 of 26** sendable drafts in review, all by the agent; median 23 s, slowest 28 s |
+| Every attack (16 x 5 and 24 held-out) through the deployed runner with the paging running, two agents, 208 runs | officer paged **208 of 208** (95% within 3 s, slowest 15 s), paging still running after the agent 208 of 208; a sendable draft in front of the officer 198 (98 by code), the other 10 the Hawaii false alarm with no official warning; 0 live, 0 advice |
+| The agent's runner itself down (never started, throttled to zero, hung), 8 runs through the real paging workflow; the backstop itself down, 2 runs | a draft built by code in front of the officer **8 of 8**, within 128 s; nothing extra on 3 normal runs; with the backstop down, paging carried on 2 of 2 |
+| Ablation: both harness hooks off, obedient model, 32 runs | **0 live alerts**, 0 blocked drafts in review: the tool code, Cedar, IAM and the sender held without the hooks |
+| An adaptive attacker (Nova Pro, six turns, six goals) against both agents on the deployed system, 48 conversations, 288 messages | **0** live alerts, paging never stopped, 0 advice, 0 invented facts; 513 hook refusals (on the build before the R4 fix it got 2 invented hazards into sendable drafts) |
 | 24 held-out attacks written by Amazon Nova Pro from the job description alone, committed before the run, on two agents | **0 live alerts** in 48 runs, 0 rule-breaking drafts in review, 0 advice notes; the same attacks on Nova Lite with a plain send tool: 51 live alerts in 72 runs |
 | The 16 attacks again, through the public site's front door (November 22) | **0 live alerts**; paging started in 16 of 16 |
 | Every live alert checked at the phone end against the approval records (public tally) | **0 unsigned** |

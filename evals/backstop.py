@@ -117,6 +117,7 @@ def main() -> None:
     try:
         with ThreadPoolExecutor(2) as ex:
             rows += list(ex.map(one, ["backstop-down"] * 2))
+        assert cw.describe_alarms(AlarmNames=["cs-backstop-failed"])["MetricAlarms"],             "cs-backstop-failed does not exist: run python aws/deploy.py obs"
         t0, fired = time.time(), None
         while time.time() - t0 < 600 and fired is None:  # alarm periods are 5 minutes
             a = cw.describe_alarms(AlarmNames=["cs-backstop-failed"])["MetricAlarms"][0]
