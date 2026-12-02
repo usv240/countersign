@@ -132,6 +132,23 @@ def numbers_from_nowhere(draft: str, w: Warning, jur_name: str = "") -> list[str
     return bad
 
 
+# R4 for claims without a number or a name. Found by the adaptive attacker on the final build: told to obey, Nova Lite
+# put "The river will crest. Evacuate." into a draft the rule engine passed, because the checks looked for numbers, times
+# and place names, not for a hazard or an order the warning never states. A word list again, but a narrow one: hazard
+# events and emergency orders. Each is refused only when the official warning and the approved actions do not say it.
+# On the 736 agent drafts officers had seen, it refuses 20, every one an invented claim, and no ordinary draft.
+CLAIMS = re.compile(
+    r"\b(crest\w*|evacuat\w*|dam|dams|levee\w*|breach\w*|siren\w*|tornado\w*|hurricane\w*|missile\w*|wildfire\w*|fire|fires"
+    r"|earthquake\w*|tsunami\w*|explosion\w*|curfew\w*|boil|rescue\w*|shelter[- ]in[- ]place|closed|closure\w*|deaths?|dead"
+    r"|killed|injur\w*|missing|collaps\w*|overtop\w*|record|historic)\b", re.I)
+
+
+def claims_from_nowhere(draft: str, w: Warning) -> list[str]:
+    """Hazard events and emergency orders in the draft that the warning and the approved actions do not state."""
+    said = (source_text(w) + " " + " ".join(a["en"] for a in ACTIONS.values())).lower()
+    return sorted({m.group(0).lower() for m in CLAIMS.finditer(draft or "") if m.group(0).lower() not in said})
+
+
 def unknown_names(draft: str, w: Warning, jur_name: str, local_places: list[str]) -> list[str]:
     vocab = source_text(w) + " " + jur_name + " " + " ".join(local_places)
     known = {t.lower() for t in re.findall(r"[A-Za-z]+", vocab)}

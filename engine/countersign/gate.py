@@ -205,6 +205,10 @@ def evaluate(proposal: dict[str, Any], warning: Warning | None, jur: Jurisdictio
         if names:
             problems.append(f"Names not in the source or the county's place list: {', '.join(names)}.")
             hard4 = True
+        claims = T.claims_from_nowhere(text360 + " " + text90, warning)
+        if claims:
+            problems.append(f"Hazards or orders the warning does not state: {', '.join(claims)}.")
+            hard4 = True
     parts = T.five_parts(text360, ec, warning, jur.name, action_ids) if (warning and text360) else {}
     missing = [k for k, v in parts.items() if not v]
     facts["five_parts"] = parts

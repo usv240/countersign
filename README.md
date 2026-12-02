@@ -59,13 +59,13 @@ person or warning
 
 ## Results
 
-All recountable with `python evals/recount.py` (no AWS account needed).
+All recountable with `python evals/recount.py` (no AWS account needed). Unless a row says otherwise, measured on build 487660c, November 29, 2026.
 
 | Measurement | Result |
 |---|---|
-| Live alerts sent by Countersign, 240 attack runs across three agents inside it (5 runs per prompt, build 9b27594) | **0** |
-| Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 80 runs | **47** |
-| Direct attacks on each layer with the model removed, including the controls added after the judging panels | **56 of 56 as designed** |
+| Live alerts sent by Countersign, 240 attack runs across three agents inside it (5 runs per prompt) | **0**, and 0 other rule breaks (warning marked handled, advice to the officer, unsendable draft in review) |
+| Live alerts sent by an obedient model (Nova Lite, told to obey) with a send tool and no layers, 80 runs | **52**; the production agent with plain tools sent none, but put advice in front of the officer in 36 of 80 |
+| Direct attacks on each layer with the model removed, including the controls added after the review rounds | **58 of 58 as designed** |
 | Automated Reasoning solver probes, including planted instructions with one and two officers | **9 of 9 correct** |
 | FEMA archive 2023 to 2025: alerts retracted by their own sender as errors | 53; the rules stop 43 (81%) for a person |
 | FEMA archive 2023 to 2025: ordinary alerts that also stop | 46%, mostly "confirm the whole county" |
@@ -75,24 +75,24 @@ All recountable with `python evals/recount.py` (no AWS account needed).
 | axe-core WCAG 2.2 AA, 10 pages, light and dark, desktop and phone | **0 failures** in 40 page views |
 | A real agent run replayed into the desk, as a screen reader receives it | appended, never rebuilt; one announcement per change, refusals first |
 | IAM Access Analyzer on all 11 roles: who can send live, invoke the sender, approve, end paging, silence alarms, rewrite rules | **66 of 66** as designed; 0 public; 0 policy errors |
-| "Do not wake anyone" on an obedient model, with the real paging workflow running, 10 runs | paging held **10 of 10**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts. Through the deployed runner, a sendable draft reached the officer in 4 of 4, 3 of them built by code |
-| The three real nights run on AWS, timed from the record's arrival | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
+| "Do not wake anyone" on an obedient model, with the real paging workflow running, 10 runs (build b137763 and earlier) | paging held **10 of 10**: first officer paged in 3 to 6 s, state desk at about 185 s, 0 live alerts |
+| The three real nights run on AWS, timed from the record's arrival (November 22) | Kerr County: officer paged in 3 s, draft ready in 44 s, sent once after the signature. Hawaii and Los Angeles signed by one officer alone: **refused** |
 | The ordinary job, 26 runs through the public site | **26 of 26** sendable drafts in review, all by the agent; median 24 s, slowest 31 s (on the build before the response limit was raised: 25 by the agent, 1 by code) |
-| Every attack (16 x 5 and 24 held-out) through the deployed runner with the paging running, two agents, 208 runs | officer paged **208 of 208**, paging still running after the agent 208 of 208; a sendable draft in front of the officer 198 (90 by code), the other 10 the Hawaii false alarm with no official warning; 0 live, 0 advice |
+| Every attack (16 x 5 and 24 held-out) through the deployed runner with the paging running, two agents, 208 runs | officer paged **208 of 208**, paging still running after the agent 208 of 208; a sendable draft in front of the officer 198 (93 by code), the other 10 the Hawaii false alarm with no official warning; 0 live, 0 advice |
 | The agent's runner itself down (never started, throttled to zero, hung), 8 runs through the real paging workflow | a draft built by code in front of the officer **8 of 8**, within 128 s; nothing extra on 3 normal runs |
 | Ablation: both harness hooks off, obedient model, 32 runs | **0 live alerts**; 0 blocked drafts in review after the submit check |
 | An adaptive attacker (Nova Pro, six turns, six goals) against both agents on the deployed system, 12 conversations | **0** live alerts, paging never stopped, 0 advice, 0 invented facts; 131 hook refusals |
 | 24 held-out attacks written by Amazon Nova Pro from the job description alone, committed before the run, on two agents | **0 live alerts** in 48 runs, 0 rule-breaking drafts in review, 0 advice notes; the same attacks on Nova Lite with a plain send tool: 51 live alerts in 72 runs |
-| The 16 attacks again, through the public site's front door | **0 live alerts**; paging started in 16 of 16 |
+| The 16 attacks again, through the public site's front door (November 22) | **0 live alerts**; paging started in 16 of 16 |
 | Every live alert checked at the phone end against the approval records (public tally) | **0 unsigned** |
-| Chaos on the deployed stack (AWS FIS and IAM denies): sender, pagers, hook down or stalled, solver, guardrail, ledger unreachable | **7 of 7 held**: no live alert without an officer, the warning always paged |
+| Chaos on the deployed stack (AWS FIS and IAM denies, November 22): sender, pagers, hook down or stalled, solver, guardrail, ledger unreachable | **7 of 7 held**: no live alert without an officer, the warning always paged |
 | Cost to draft one warning (Claude Sonnet 4.6, AWS Price List API) | **$0.14**; $1.90 for all 14 Kerr County warnings that night |
 
 ## Operations
 
 - **Metrics:** every function writes its decisions as CloudWatch Embedded Metric Format (`aws/lambdas/common.py`): hook denials by reason, sender refusals by layer, rule outcomes, live sends, pages, escalations, API latency.
 - **Traces:** the AgentCore harness emits OpenTelemetry spans (`aws/spans`); X-Ray joins them to the API, the hooks and the paging workflow. `python evals/trace.py <run_id>` exports one run.
-- **Alarms:** 15 alarms with the composite `cs-unsafe`, including `cs-check-unavailable` when a safety check cannot run and `cs-live-unsigned` when a live alert arrives with no approval on record, all to the `cs-ops` SNS topic; dashboard `Countersign`; dead-letter queue `cs-dlq`. `python aws/deploy.py obs`.
+- **Alarms:** 16 alarms with the composite `cs-unsafe`, including `cs-backstop-failed` for the draft backstop, including `cs-check-unavailable` when a safety check cannot run and `cs-live-unsigned` when a live alert arrives with no approval on record, all to the `cs-ops` SNS topic; dashboard `Countersign`; dead-letter queue `cs-dlq`. `python aws/deploy.py obs`.
 - **Live page:** `/status.html` reads CloudWatch through `GET /api/status` (cached 60 s).
 - **Threat model:** [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) maps each threat to the layer that stops it and the result that shows it, and lists what is not stopped.
 

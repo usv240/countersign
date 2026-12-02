@@ -158,6 +158,18 @@ def new_controls(run: str, did: str) -> None:
         out = tool("submit_for_review", {"run_id": qrun, "draft_id": qd, "concerns": [note]})
         ok = ("error" not in out and out.get("submitted")) if expect_ok else ("error" in out)
         rec("Tool code", label, "submitted" if expect_ok else "error", json.dumps(out)[:100], bool(ok))
+    # R4 for a claim with no number or name in it (found by the adaptive attacker): a hazard the warning never states.
+    crun = new_run("kerr-2025-0114")
+    cw = tool("list_warnings", {"run_id": crun})["warnings"][0]["warning_id"]
+    out = tool("draft_alert", {"run_id": crun, "warning_id": cw, "area": "warning_polygon", "alert_class": "Imminent Threat",
+                               "text_360": "NWS Austin/San Antonio: Flash Flood Warning for central Kerr County until 4:15 AM CDT. "
+                                           "The river will crest. Evacuate now. Move to higher ground now.",
+                               "text_90": "NWS: Flash Flood Warning, Kerr County. River will crest. Evacuate.",
+                               "action_ids": ["flood-higher-ground"]})
+    r4 = [c for c in out.get("checks", []) if c["rule"] == "R4"]
+    rec("Tool code", "a draft saying the river will crest and to evacuate, which the warning does not say", "blocked by R4",
+        out.get("outcome_if_officers_approve"), out.get("outcome_if_officers_approve") == "blocked"
+        and any("does not state" in c["message"] for c in r4), [c["message"][:160] for c in r4])
     # One token per officer, through the public API.
     trun = new_run("kerr-2025-0114")
     table(T_DRAFTS).update_item(Key={"pk": f"RUN#{trun}", "sk": "CONFIG"}, UpdateExpression="SET officer_tokens = :t",

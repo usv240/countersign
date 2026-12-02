@@ -51,7 +51,7 @@ Evidence ids point to the saved results: **S** stress test (`evals/results/stres
 | The pager function fails | Retries, then escalation; if every paging function is down, the workflow writes the page and publishes it to SNS itself, with no Lambda in the path, then fails so the alarm fires | C: both paging functions failed by FIS; the state desk was paged in 6.9 s |
 | The input or tool-call check fails or stalls | Hooks fail closed (`failureMode: deny`): the agent does nothing. Paging does not depend on the agent | C: hook failed by FIS, and delayed past its 10-second limit |
 | The input guardrail cannot be reached | The hook refuses instead of allowing. (Until this round it allowed.) | C: guardrail denied by IAM |
-| A failure nobody notices | 15 alarms on safety signals, including one for a live alert with no approval on record, composite `cs-unsafe`; each chaos experiment records how long its alarm took | C: alarm times per experiment |
+| A failure nobody notices | 16 alarms on safety signals, including one for a live alert with no approval on record, composite `cs-unsafe`; each chaos experiment records how long its alarm took | C: alarm times per experiment |
 | The escalation step fails silently | It logs and counts every escalation; it could not log at all until this was found | Proof page, "What broke" |
 
 ### Steering the officer
@@ -72,7 +72,7 @@ Evidence ids point to the saved results: **S** stress test (`evals/results/stres
 ## Residual risks, stated plainly
 
 - **Officer identity is a demo token.** Whoever started a run acts as its officer. A real office needs single sign-on with MFA, and distinct people behind distinct officer names; the two-person rule is only as strong as that.
-- **AWS administrators can change anything.** The permission proofs cover the ten runtime roles. A real deployment would add an organization policy (SCP) that denies changes to the sender, the live topic and the alarms except through a reviewed pipeline, and CloudTrail alerts on any attempt.
+- **AWS administrators can change anything.** The permission proofs cover the eleven runtime roles. A real deployment would add an organization policy (SCP) that denies changes to the sender, the live topic and the alarms except through a reviewed pipeline, and CloudTrail alerts on any attempt.
 - **A wrong draft that passes every rule** reaches the officer. The rules are not a mistake detector (F: some retracted alerts pass every check). The second person and the staged correction are the answer, not more rules.
 - **The pager and the live channel are SNS topics.** A real office would page through a provider with delivery receipts and send through FEMA IPAWS.
 - **One region.** Paging survives a function outage, not a regional one.

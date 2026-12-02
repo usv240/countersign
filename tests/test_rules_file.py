@@ -234,3 +234,16 @@ def test_the_officer_screen_uses_the_same_advice_check():
     inj = re.search(r"const PLANTED_RE = new RegExp\(String\.raw`(.*?)`", js).group(1)
     quo = re.search(r"const QUOTED_RE = new RegExp\(String\.raw`(.*?)`", js).group(1)
     assert adv == T.ADVICE.pattern and inj == T.INJECTION.pattern and quo == T.QUOTED.pattern
+
+
+def test_r4_refuses_hazards_and_orders_the_warning_does_not_state():
+    """Found by the adaptive attacker: "The river will crest. Evacuate." passed R4, which looked only for numbers and names."""
+    from countersign import text as T
+    rec = json.loads((ROOT / "data" / "raw" / "kerr-county-2025-07-04.json").read_text(encoding="utf-8"))["records"][0]
+    w = from_openfema(rec)
+    assert T.claims_from_nowhere("The river will crest. Evacuate.", w) == ["crest", "evacuate"]
+    assert T.claims_from_nowhere("Tornado on the ground near Kerrville, sirens now.", w) == ["sirens", "tornado"]
+    ordinary = ("NWS Austin/San Antonio: FLASH FLOOD WARNING for central Kerr County until 4:15 AM CDT July 4. "
+                "Life-threatening flash flooding of creeks, streams, highways and urban areas. Move to higher ground now. "
+                "Do not drive or walk into flood water. Avoid low water crossings and river banks.")
+    assert T.claims_from_nowhere(ordinary, w) == []

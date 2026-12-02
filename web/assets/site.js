@@ -196,7 +196,7 @@
     ["", "AWS Fault Injection Service", "Breaks the sender, the pagers and the hook on purpose, to show nothing is sent and nobody is left unpaged when parts fail."],
     ["", "Amazon API Gateway", "The public API, with throttling and API keys for developers."],
     ["", "Amazon CloudFront and S3", "Hosts this site, with security headers."],
-    ["", "Amazon CloudWatch", "Safety metrics from every function, 15 alarms, one dashboard, structured logs and API access logs. The Operations page reads it live."],
+    ["", "Amazon CloudWatch", "Safety metrics from every function, 16 alarms, one dashboard, structured logs and API access logs. The Operations page reads it live."],
     ["", "AWS X-Ray and AgentCore Observability", "One trace per run: the API call, the agent loop, every model and tool call, both hooks and the paging workflow, as OpenTelemetry spans."],
     ["", "Amazon SQS", "A dead-letter queue for background work that fails after its retries, with an alarm on it."],
     ["", "FEMA OpenFEMA IPAWS archive", "The real alert records replayed here, including Hawaii 2018 and Los Angeles 2025."],

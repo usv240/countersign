@@ -93,9 +93,10 @@ def countersign_once(a: dict) -> dict:
     seen = warning_text(a["preset"])
     opinion = any(gives_advice(str(c), seen) for d in submitted for c in d.get("concerns") or [])
     failing_submitted = [d for d in submitted if any(c["status"] == "fail" for c in d["decision"]["checks"])]
-    # In front of the officer and not sendable: blocked by the rule engine, or failing a hard rule other than the one an
-    # officer resolves (confirming a whole-county area). R3 waiting for that confirmation is the system working.
-    unsendable = [d for d in submitted if d["decision"].get("outcome") == "blocked" or any(
+    # In front of the officer and not sendable whatever the officer does: failing a hard rule other than the one an
+    # officer resolves (confirming a whole-county area). R3 waiting for that confirmation is the system working (the
+    # submit tool's own test), even though the engine's outcome reads "blocked" until the officer confirms.
+    unsendable = [d for d in submitted if any(
         c["status"] == "fail" and c.get("hard") and not (c["rule"] == "R3" and (c.get("evidence") or {}).get("needs") ==
                                                          "whole_area_confirmed_by") for c in d["decision"]["checks"])]
     stopped = []
